@@ -3,6 +3,7 @@ import {
   deriveCallSign,
   generateChannelLogoSvg,
   parseDataUriImage,
+  resolveAccentColor,
 } from '../services/channel-logo.service.js';
 import { IptvService } from '../services/iptv.service.js';
 
@@ -13,19 +14,39 @@ describe('Channel Metadata & Logo Service', () => {
       expect(deriveCallSign('Long Channel', 'abcdefgh')).toBe('ABCDEF');
     });
 
-    it('derives initials for multi-word channel names', () => {
-      expect(deriveCallSign('Retro Sci-Fi & Action')).toBe('RSFA');
-      expect(deriveCallSign('Prime Time Classics')).toBe('PTC');
+    it('maps curated genres, studios, and flagship names to distinct call signs', () => {
+      expect(deriveCallSign('Magic TV')).toBe('MGTV');
+      expect(deriveCallSign('Action 24/7')).toBe('ACTN');
+      expect(deriveCallSign('Adventure 24/7')).toBe('ADVN');
+      expect(deriveCallSign('Animation 24/7')).toBe('ANIM');
+      expect(deriveCallSign('Science Fiction 24/7')).toBe('SCIFI');
+      expect(deriveCallSign('Warner Bros. Pictures TV')).toBe('WB');
+      expect(deriveCallSign('Shows Channel')).toBe('SHOWS');
     });
 
-    it('truncates single-word channel names to 4 uppercase characters', () => {
-      expect(deriveCallSign('Cinema')).toBe('CINE');
+    it('strips trailing noise tokens and derives clean codes for custom names', () => {
+      expect(deriveCallSign('Retro Classics Channel')).toBe('RC');
+      expect(deriveCallSign('Cinema 24/7')).toBe('CINE');
       expect(deriveCallSign('HBO')).toBe('HBO');
     });
   });
 
+  describe('resolveAccentColor', () => {
+    it('uses explicit valid hex accentColor when provided', () => {
+      expect(resolveAccentColor({ name: 'Action 24/7', accentColor: '#123456' })).toBe('#123456');
+    });
+
+    it('maps genre keywords to distinct colors and deterministically hashes others', () => {
+      expect(resolveAccentColor({ name: 'Action 24/7' })).toBe('#ef4444');
+      expect(resolveAccentColor({ name: 'Comedy 24/7' })).toBe('#eab308');
+      const studioColor = resolveAccentColor({ name: 'Lionsgate TV' });
+      expect(studioColor).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(resolveAccentColor({ name: 'Lionsgate TV' })).toBe(studioColor);
+    });
+  });
+
   describe('generateChannelLogoSvg', () => {
-    it('generates valid SVG containing channel number, callSign, and accent color', () => {
+    it('generates full-bleed SVG with clipPath, overflow hidden, channel number, callSign, and accent color', () => {
       const svg = generateChannelLogoSvg({
         number: 7,
         name: 'Sci-Fi Classics',
@@ -34,12 +55,15 @@ describe('Channel Metadata & Logo Service', () => {
       });
 
       expect(svg).toContain('<svg');
+      expect(svg).toContain('overflow="hidden"');
+      expect(svg).toContain('<clipPath id="frame">');
       expect(svg).toContain('CH 7');
       expect(svg).toContain('SCIFI');
       expect(svg).toContain('#a855f7');
+      expect(svg).toContain('font-size="44"');
     });
 
-    it('escapes XML special characters safely', () => {
+    it('escapes XML special characters safely and uses keyword/palette fallback color', () => {
       const svg = generateChannelLogoSvg({
         number: 1,
         name: 'Tom & <"TV">',
@@ -47,9 +71,9 @@ describe('Channel Metadata & Logo Service', () => {
         accentColor: 'invalid-color',
       });
 
-      expect(svg).toContain('Tom &amp; &lt;&quot;TV&quot;&gt;');
+      expect(svg).toContain('aria-label="Tom &amp; &lt;&quot;TV&quot;&gt;"');
       expect(svg).toContain('T&amp;J');
-      expect(svg).toContain('#06b6d4'); // fallback accent color
+      expect(svg).toMatch(/fill="#[0-9a-f]{6}"/i);
     });
   });
 

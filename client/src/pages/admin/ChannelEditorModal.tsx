@@ -412,16 +412,25 @@ export const ChannelEditorModal: React.FC<ChannelEditorModalProps> = ({
                     }}
                   />
                 ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 to-slate-950 p-1">
+                  <div
+                    className="w-full h-full flex flex-col items-center justify-center relative"
+                    style={{
+                      background: `linear-gradient(135deg, ${accentColor}55 0%, #0b1120 65%, ${accentColor}18 100%)`,
+                    }}
+                  >
+                    <span className="text-sm font-black text-white tracking-tight leading-none">
+                      {deriveBadgePreview(name || 'Channel', callSign)}
+                    </span>
                     <span
-                      className="text-[9px] font-mono font-extrabold px-1.5 rounded"
-                      style={{ color: accentColor, backgroundColor: `${accentColor}22` }}
+                      className="text-[9px] font-mono font-extrabold mt-1 leading-none"
+                      style={{ color: accentColor }}
                     >
                       CH {number || 1}
                     </span>
-                    <span className="text-sm font-black text-white tracking-wider mt-0.5">
-                      {deriveBadgePreview(name || 'Channel', callSign)}
-                    </span>
+                    <div
+                      className="absolute bottom-0 left-0 right-0 h-1"
+                      style={{ backgroundColor: accentColor }}
+                    />
                   </div>
                 )}
               </div>
