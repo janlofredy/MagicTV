@@ -177,6 +177,35 @@ export function resolveAccentColor(channel: { name: string; accentColor?: string
   return BROADCAST_PALETTE[hash % BROADCAST_PALETTE.length];
 }
 
+const MAX_HALF_CANVAS_WIDTH = 112;
+
+/**
+ * Estimates total text width as a multiple of font-size using conservative DejaVu Sans Bold metrics.
+ * Kept below half the 256px canvas so Svg.Skia's un-anchored [x, x + textWidth] bounds never overflow.
+ */
+export function estimateTextWidthRatio(text: string): number {
+  let ratio = 0;
+  for (const ch of text.toUpperCase()) {
+    if (ch === 'W') ratio += 1.08;
+    else if (ch === 'M') ratio += 0.98;
+    else if (ch === 'O' || ch === 'Q' || ch === 'G' || ch === 'D') ratio += 0.85;
+    else if (ch === 'L' || ch === 'J') ratio += 0.64;
+    else if (ch === 'I' || ch === '1') ratio += 0.38;
+    else if (ch === '0' || (ch >= '2' && ch <= '9')) ratio += 0.72;
+    else if (ch === '&') ratio += 0.9;
+    else ratio += 0.8;
+  }
+  return ratio;
+}
+
+/**
+ * Computes a font size that keeps the badge width within MAX_HALF_CANVAS_WIDTH.
+ */
+export function computeSafeBadgeFontSize(badge: string): number {
+  const ratio = Math.max(1, estimateTextWidthRatio(badge));
+  return Math.max(16, Math.min(76, Math.floor(MAX_HALF_CANVAS_WIDTH / ratio)));
+}
+
 /**
  * Generates a crisp, full-bleed 256x256 broadcast-style SVG station badge for a channel.
  */
@@ -193,9 +222,8 @@ export function generateChannelLogoSvg(channel: {
   const escapedName = escapeXml(channel.name);
   const escapedNumber = escapeXml(`CH ${channel.number}`);
 
-  const len = badge.length;
-  const badgeFontSize =
-    len <= 2 ? 84 : len === 3 ? 68 : len === 4 ? 54 : len === 5 ? 44 : 38;
+  const badgeFontSize = computeSafeBadgeFontSize(badge);
+  const badgeY = Math.round(116 + badgeFontSize * 0.35);
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" preserveAspectRatio="xMidYMid meet" overflow="hidden" role="img" aria-label="${escapedName}">
   <defs>
@@ -215,8 +243,8 @@ export function generateChannelLogoSvg(channel: {
     <rect x="0" y="0" width="256" height="256" fill="#0b1120" />
     <rect x="0" y="0" width="256" height="256" fill="url(#bg)" />
     <rect x="0" y="0" width="256" height="256" fill="url(#glow)" />
-    <text x="128" y="138" text-anchor="middle" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="${badgeFontSize}" font-weight="900" fill="#f8fafc">${escapedBadge}</text>
-    <text x="128" y="186" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="20" font-weight="800" fill="${accent}">${escapedNumber}</text>
+    <text x="128" y="${badgeY}" text-anchor="middle" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="${badgeFontSize}" font-weight="900" fill="#f8fafc">${escapedBadge}</text>
+    <text x="128" y="184" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="800" fill="${accent}">${escapedNumber}</text>
     <rect x="0" y="246" width="256" height="10" fill="${accent}" />
   </g>
 </svg>`;

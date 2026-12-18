@@ -4,6 +4,8 @@ import {
   generateChannelLogoSvg,
   parseDataUriImage,
   resolveAccentColor,
+  estimateTextWidthRatio,
+  computeSafeBadgeFontSize,
 } from '../services/channel-logo.service.js';
 import { IptvService } from '../services/iptv.service.js';
 
@@ -45,6 +47,17 @@ describe('Channel Metadata & Logo Service', () => {
     });
   });
 
+  describe('computeSafeBadgeFontSize', () => {
+    it('keeps estimated text width within half-canvas width (112px) for wide badges', () => {
+      for (const badge of ['DRMA', 'SHORT', 'MOVIE', 'CRIME', 'WWWWWW', 'SCIFI']) {
+        const fontSize = computeSafeBadgeFontSize(badge);
+        expect(estimateTextWidthRatio(badge) * fontSize).toBeLessThanOrEqual(112);
+        expect(fontSize).toBeGreaterThanOrEqual(16);
+        expect(fontSize).toBeLessThanOrEqual(76);
+      }
+    });
+  });
+
   describe('generateChannelLogoSvg', () => {
     it('generates full-bleed SVG with clipPath, overflow hidden, channel number, callSign, and accent color', () => {
       const svg = generateChannelLogoSvg({
@@ -60,7 +73,7 @@ describe('Channel Metadata & Logo Service', () => {
       expect(svg).toContain('CH 7');
       expect(svg).toContain('SCIFI');
       expect(svg).toContain('#a855f7');
-      expect(svg).toContain('font-size="44"');
+      expect(svg).toContain(`font-size="${computeSafeBadgeFontSize('SCIFI')}"`);
     });
 
     it('escapes XML special characters safely and uses keyword/palette fallback color', () => {
