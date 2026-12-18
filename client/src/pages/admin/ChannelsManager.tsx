@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Plus, Radio, RefreshCw, Trash2, Edit, Play, Shuffle, Layers, Sparkles, Tv, Film } from 'lucide-react';
 import { Channel } from '../../types';
 import { ChannelEditorModal } from './ChannelEditorModal';
+import { ChannelLogo } from '../../components/ChannelLogo';
 
 interface ChannelsManagerProps {
   onLaunchTV: (channelNumber: number) => void;
@@ -170,13 +171,24 @@ export const ChannelsManager: React.FC<ChannelsManagerProps> = ({ onLaunchTV }) 
             >
               {/* Channel Info */}
               <div className="flex items-start sm:items-center space-x-4 min-w-0">
-                <div className="w-12 h-12 rounded-xl bg-cyan-950 border border-cyan-800/60 flex items-center justify-center text-cyan-300 font-extrabold text-lg shrink-0">
-                  {channel.number}
+                <div className="relative shrink-0">
+                  <ChannelLogo channel={channel} size="md" />
+                  <span className="absolute -bottom-1.5 -right-1.5 px-1.5 py-0.5 rounded-md bg-slate-950 border border-slate-700 text-[10px] font-mono font-extrabold text-cyan-300 shadow">
+                    {channel.number}
+                  </span>
                 </div>
 
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="font-bold text-white text-base truncate">{channel.name}</h2>
+                    {channel.callSign && (
+                      <span
+                        className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold uppercase tracking-wider bg-slate-950 border border-slate-700 text-slate-200"
+                        style={channel.accentColor ? { borderColor: `${channel.accentColor}66`, color: channel.accentColor } : undefined}
+                      >
+                        {channel.callSign}
+                      </span>
+                    )}
                     <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700">
                       {channel.groupTitle}
                     </span>
@@ -205,8 +217,10 @@ export const ChannelsManager: React.FC<ChannelsManagerProps> = ({ onLaunchTV }) 
                     ) : null}
                   </div>
 
-                  {channel.description && (
-                    <p className="text-xs text-slate-400 mt-1 line-clamp-1">{channel.description}</p>
+                  {(channel.tagline || channel.description) && (
+                    <p className="text-xs text-slate-400 mt-1 line-clamp-1">
+                      {channel.tagline || channel.description}
+                    </p>
                   )}
 
                   {channel.currentProgram && (

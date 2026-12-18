@@ -32,7 +32,7 @@ const app = express();
 const PORT = process.env.PORT || 8000;
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 
 // API Routes
 app.use('/api/servers', serversRouter);
@@ -81,6 +81,9 @@ async function initializeApp() {
         number: 1,
         name: 'Magic Cinema 24/7',
         description: 'Non-stop movie marathons and cinematic classics.',
+        callSign: 'MGTV',
+        tagline: 'Non-Stop Cinema Around the Clock',
+        accentColor: '#06b6d4',
         groupTitle: 'General',
         mode: 'continuous',
         shuffle: true,
@@ -92,6 +95,9 @@ async function initializeApp() {
         number: 2,
         name: 'Retro Sci-Fi & Action',
         description: 'Intergalactic adventures, future tech, and intense action.',
+        callSign: 'SCIFI',
+        tagline: 'Intergalactic Adventures & High-Octane Action',
+        accentColor: '#a855f7',
         groupTitle: 'Sci-Fi',
         mode: 'continuous',
         rules: JSON.stringify({ genres: ['Sci-Fi', 'Action', 'Animation'] }),
@@ -104,6 +110,9 @@ async function initializeApp() {
         number: 3,
         name: 'Prime Time Classics',
         description: 'Scheduled feature presentations on the top of the hour.',
+        callSign: 'CLSC',
+        tagline: 'Feature Presentations on the Hour',
+        accentColor: '#f59e0b',
         groupTitle: 'Classics',
         mode: 'slotted',
         slotDuration: 30, // 30-minute block for short films

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Calendar, Clock } from 'lucide-react';
 import { Channel } from '../../types';
+import { ChannelLogo } from '../../components/ChannelLogo';
 
 export const ScheduleGrid: React.FC = () => {
   const [channels, setChannels] = useState<Channel[]>([]);
@@ -64,6 +65,7 @@ export const ScheduleGrid: React.FC = () => {
                 : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
             }`}
           >
+            <ChannelLogo channel={ch} size="xs" />
             <span className="w-5 h-5 rounded bg-slate-950/40 flex items-center justify-center text-xs">
               {ch.number}
             </span>
@@ -76,12 +78,23 @@ export const ScheduleGrid: React.FC = () => {
       <div className="bg-slate-900/60 border border-slate-800 rounded-xl overflow-hidden shadow-sm">
         <div className="p-4 border-b border-slate-800 bg-slate-950/40 flex items-center justify-between">
           <div className="flex items-center gap-3">
+            {selectedChannel && <ChannelLogo channel={selectedChannel} size="sm" />}
             <div className="w-9 h-9 rounded-lg bg-cyan-950 border border-cyan-800/60 flex items-center justify-center text-cyan-300 font-bold text-sm">
               {selectedChannel?.number}
             </div>
             <div>
-              <h3 className="font-bold text-white text-base">{selectedChannel?.name}</h3>
+              <div className="flex items-center gap-2">
+                <h3 className="font-bold text-white text-base">{selectedChannel?.name}</h3>
+                {selectedChannel?.callSign && (
+                  <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono font-bold text-slate-300">
+                    {selectedChannel.callSign}
+                  </span>
+                )}
+              </div>
               <span className="text-xs text-slate-400">
+                {selectedChannel?.tagline
+                  ? `${selectedChannel.tagline} • `
+                  : ''}
                 Mode: {selectedChannel?.mode === 'slotted' ? `${selectedChannel.slotDuration}m Slotted` : 'Continuous Back-to-Back'}
               </span>
             </div>

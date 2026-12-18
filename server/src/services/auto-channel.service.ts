@@ -1,5 +1,28 @@
 import { prisma } from '../db.js';
 import { SchedulerService } from './scheduler.service.js';
+import { deriveCallSign } from './channel-logo.service.js';
+
+const GENRE_ACCENT_COLORS: Record<string, string> = {
+  action: '#ef4444',
+  adventure: '#f97316',
+  animation: '#ec4899',
+  comedy: '#eab308',
+  crime: '#64748b',
+  documentary: '#10b981',
+  drama: '#6366f1',
+  family: '#14b8a6',
+  fantasy: '#8b5cf6',
+  horror: '#dc2626',
+  mystery: '#7c3aed',
+  romance: '#f43f5e',
+  'sci-fi': '#06b6d4',
+  'science fiction': '#06b6d4',
+  thriller: '#f59e0b',
+};
+
+function getGenreAccentColor(genre: string): string {
+  return GENRE_ACCENT_COLORS[genre.toLowerCase().trim()] || '#06b6d4';
+}
 
 export interface AutoChannelOptions {
   createSeriesChannels?: boolean;
@@ -82,6 +105,9 @@ export class AutoChannelService {
               number: channelNumber,
               name: channelName,
               description: 'The flagship Magic TV broadcast: Daytime Daily TV Show Rotations (1 episode per day), Lunch & Primetime Movies, and Overnight Off-Air (1 AM - 4 AM).',
+              callSign: 'MGTV',
+              tagline: 'Your 24/7 Home Cable Network',
+              accentColor: '#06b6d4',
               groupTitle: 'General Entertainment',
               type: 'mixed',
               playMode: 'sequential',
@@ -156,6 +182,9 @@ export class AutoChannelService {
             number: getAvailableChannelNumber(),
             name: channelName,
             description: `All content from ${lib.name} library (${count} items)`,
+            callSign: deriveCallSign(lib.name),
+            tagline: `All ${lib.name}, All Day`,
+            accentColor: isSeries ? '#a855f7' : '#3b82f6',
             groupTitle: 'Libraries',
             type: isSeries ? 'series' : 'movie',
             playMode: isSeries ? 'sequential' : 'shuffle',
@@ -213,6 +242,9 @@ export class AutoChannelService {
             number: getAvailableChannelNumber(),
             name: channelName,
             description: `Curated programming from ${studio} (${count} titles)`,
+            callSign: deriveCallSign(studio),
+            tagline: `Curated ${studio} Broadcast`,
+            accentColor: '#f59e0b',
             groupTitle: 'Studios',
             type: 'mixed',
             playMode: 'shuffle',
@@ -270,6 +302,9 @@ export class AutoChannelService {
             number: getAvailableChannelNumber(),
             name: channelName,
             description: `Non-stop ${genre} movies and entertainment (${count} titles)`,
+            callSign: deriveCallSign(genre),
+            tagline: `Non-Stop ${genre} 24/7`,
+            accentColor: getGenreAccentColor(genre),
             groupTitle: 'Genres',
             type: 'mixed',
             playMode: 'shuffle',
@@ -300,6 +335,7 @@ export class AutoChannelService {
           server: { type: { not: 'demo' } },
         },
         select: {
+          id: true,
           seriesId: true,
           seriesName: true,
           posterUrl: true,
@@ -308,20 +344,24 @@ export class AutoChannelService {
         },
       });
 
-      const seriesMap = new Map<string, { seriesId: string; name: string; poster?: string; backdrop?: string; count: number }>();
+      const seriesMap = new Map<string, { mediaItemId: string; seriesId: string; name: string; poster?: string; backdrop?: string; count: number }>();
       for (const ep of episodes) {
         if (!ep.seriesName) continue;
         const key = ep.seriesName.trim();
         const existing = seriesMap.get(key);
+        const resolvedPoster = ep.posterUrl
+          ? (ep.posterUrl.startsWith('http') ? ep.posterUrl : `/api/proxy/image?mediaId=${ep.id}`)
+          : undefined;
         if (existing) {
           existing.count++;
-          if (!existing.poster && ep.posterUrl) existing.poster = ep.posterUrl;
+          if (!existing.poster && resolvedPoster) existing.poster = resolvedPoster;
           if (!existing.backdrop && ep.backdropUrl) existing.backdrop = ep.backdropUrl;
         } else {
           seriesMap.set(key, {
+            mediaItemId: ep.id,
             seriesId: ep.seriesId || key,
             name: key,
-            poster: ep.posterUrl || undefined,
+            poster: resolvedPoster,
             backdrop: ep.backdropUrl || undefined,
             count: 1,
           });
@@ -338,6 +378,9 @@ export class AutoChannelService {
             name: channelName,
             description: `24/7 dedicated broadcast of ${name} (${info.count} episodes)`,
             logoUrl: info.poster || null,
+            callSign: deriveCallSign(name),
+            tagline: '24/7 Series Marathon',
+            accentColor: '#a855f7',
             groupTitle: 'TV Series',
             type: 'series',
             playMode: 'sequential',

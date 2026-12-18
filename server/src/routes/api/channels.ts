@@ -2,15 +2,47 @@ import { Router } from 'express';
 import { prisma } from '../../db.js';
 import { SchedulerService } from '../../services/scheduler.service.js';
 import { AutoChannelService } from '../../services/auto-channel.service.js';
+import { generateChannelLogoSvg, parseDataUriImage } from '../../services/channel-logo.service.js';
 import { z } from 'zod';
 
 const router = Router();
 
+const normalizeOptionalText = (val: string | null | undefined) => {
+  if (val == null) return null;
+  const trimmed = val.trim();
+  return trimmed.length > 0 ? trimmed : null;
+};
+
 const channelSchema = z.object({
   number: z.number().int().positive(),
   name: z.string().min(1),
-  description: z.string().optional().nullable(),
-  logoUrl: z.string().optional().nullable(),
+  description: z.string().optional().nullable().transform(normalizeOptionalText),
+  logoUrl: z
+    .string()
+    .optional()
+    .nullable()
+    .transform(normalizeOptionalText)
+    .refine(
+      val =>
+        val === null ||
+        val.startsWith('http://') ||
+        val.startsWith('https://') ||
+        val.startsWith('/') ||
+        val.startsWith('data:image/'),
+      { message: 'Logo URL must be an http(s) URL, relative path, or data:image URI' }
+    ),
+  callSign: z.string().max(16).optional().nullable().transform(normalizeOptionalText),
+  tagline: z.string().max(160).optional().nullable().transform(normalizeOptionalText),
+  accentColor: z
+    .string()
+    .optional()
+    .nullable()
+    .transform(normalizeOptionalText)
+    .refine(val => val === null || /^#[0-9a-fA-F]{6}$/.test(val), {
+      message: 'Accent color must be a 6-digit hex color (e.g. #06b6d4)',
+    }),
+  language: z.string().max(16).optional().nullable().transform(normalizeOptionalText),
+  country: z.string().max(16).optional().nullable().transform(normalizeOptionalText),
   groupTitle: z.string().default('Movies'),
   type: z.enum(['movie', 'series', 'mixed']).default('movie'),
   mode: z.enum(['continuous', 'slotted']).default('continuous'),
@@ -226,6 +258,49 @@ router.get('/guide', async (req, res) => {
       windowEnd: endTime.toISOString(),
       channels: result,
     });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/channels/:id/logo - Serve channel logo (uploaded data URI, external redirect, or generated SVG)
+router.get('/:id/logo', async (req, res) => {
+  try {
+    const idParam = req.params.id;
+    let channel = await prisma.channel.findUnique({ where: { id: idParam } });
+
+    if (!channel) {
+      const num = parseInt(idParam, 10);
+      if (!isNaN(num) && num > 0 && String(num) === idParam) {
+        channel = await prisma.channel.findUnique({ where: { number: num } });
+      }
+    }
+
+    if (!channel) {
+      return res.status(404).send('Channel not found');
+    }
+
+    if (channel.logoUrl) {
+      if (channel.logoUrl.startsWith('data:')) {
+        const parsed = parseDataUriImage(channel.logoUrl);
+        if (parsed) {
+          res.setHeader('Content-Type', parsed.mimeType);
+          res.setHeader('Cache-Control', 'public, max-age=86400');
+          return res.send(parsed.buffer);
+        }
+      } else if (
+        channel.logoUrl.startsWith('http://') ||
+        channel.logoUrl.startsWith('https://') ||
+        channel.logoUrl.startsWith('/')
+      ) {
+        return res.redirect(302, channel.logoUrl);
+      }
+    }
+
+    const svg = generateChannelLogoSvg(channel);
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.send(svg);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

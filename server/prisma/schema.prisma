@@ -73,6 +73,11 @@ model Channel {
   name          String
   description   String?
   logoUrl       String?
+  callSign      String?
+  tagline       String?
+  accentColor   String?
+  language      String?
+  country       String?
   groupTitle    String            @default("Movies")
   type          String            @default("movie")      // "movie" | "series" | "mixed"
   mode          String            @default("continuous") // "continuous" | "slotted"

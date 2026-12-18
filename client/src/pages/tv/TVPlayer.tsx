@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Channel } from '../../types.js';
+import { ChannelLogo } from '../../components/ChannelLogo.js';
 import Hls from 'hls.js';
 import { ArrowLeft, Tv, Clock, Radio, Sparkles, Volume2, VolumeX, RotateCcw, FastForward, Play, Pause, Sliders, Settings, Moon, Coffee } from 'lucide-react';
 
@@ -848,12 +849,13 @@ export const TVPlayer: React.FC<TVPlayerProps> = ({ initialChannelNumber = 1, on
           </button>
 
           {activeChannel && (
-            <div className="px-3.5 py-1.5 rounded-xl bg-slate-950/70 border border-slate-800/80 backdrop-blur flex items-center gap-2.5">
+            <div className="px-3 py-1.5 rounded-xl bg-slate-950/70 border border-slate-800/80 backdrop-blur flex items-center gap-2.5">
+              <ChannelLogo channel={activeChannel} size="xs" />
               <span className="w-5 h-5 rounded bg-cyan-950 text-cyan-400 flex items-center justify-center font-bold text-xs">
                 {activeChannel.number}
               </span>
               <span className="text-xs font-bold text-slate-200 tracking-wider uppercase">
-                {activeChannel.name}
+                {activeChannel.callSign || activeChannel.name}
               </span>
             </div>
           )}
@@ -867,14 +869,19 @@ export const TVPlayer: React.FC<TVPlayerProps> = ({ initialChannelNumber = 1, on
         }`}
       >
         <div className="max-w-4xl mx-auto rounded-2xl bg-slate-950/90 border border-slate-800/90 shadow-2xl backdrop-blur-md p-5 flex flex-col sm:flex-row gap-5">
-          <div className="flex sm:flex-col items-center justify-between sm:justify-center p-3 sm:w-28 bg-slate-900/80 rounded-xl border border-slate-800 shrink-0 text-center">
-            <span className="text-2xl font-black text-cyan-400 font-mono">
-              {activeChannel?.number}
-            </span>
-            <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider mt-1">
-              {activeChannel?.name}
-            </span>
-            <span className="text-[10px] text-slate-500">{activeChannel?.groupTitle}</span>
+          <div className="flex sm:flex-col items-center justify-between sm:justify-center p-3 sm:w-32 bg-slate-900/80 rounded-xl border border-slate-800 shrink-0 text-center gap-2 sm:gap-1">
+            {activeChannel && <ChannelLogo channel={activeChannel} size="md" />}
+            <div className="min-w-0">
+              <span className="text-lg font-black text-cyan-400 font-mono block leading-tight">
+                CH {activeChannel?.number}
+              </span>
+              <span className="text-[11px] font-bold text-slate-200 uppercase tracking-wider block truncate">
+                {activeChannel?.callSign || activeChannel?.name}
+              </span>
+              <span className="text-[10px] text-slate-400 block truncate">
+                {activeChannel?.tagline || activeChannel?.groupTitle}
+              </span>
+            </div>
           </div>
 
           <div className="flex-1 min-w-0 space-y-2">
@@ -1143,8 +1150,9 @@ export const TVPlayer: React.FC<TVPlayerProps> = ({ initialChannelNumber = 1, on
             <div className="flex-1 min-w-0 space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
                 {currentFocusedData?.channel && (
-                  <span className="px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 font-mono text-xs font-extrabold border border-cyan-800">
-                    Ch. {currentFocusedData.channel.number} • {currentFocusedData.channel.name}
+                  <span className="px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 font-mono text-xs font-extrabold border border-cyan-800 inline-flex items-center gap-1.5">
+                    <ChannelLogo channel={currentFocusedData.channel} size="xs" />
+                    <span>Ch. {currentFocusedData.channel.number} • {currentFocusedData.channel.name}</span>
                   </span>
                 )}
                 {focusedProgram?.seriesName && (
@@ -1258,9 +1266,10 @@ export const TVPlayer: React.FC<TVPlayerProps> = ({ initialChannelNumber = 1, on
                             : 'bg-slate-950/95 text-slate-300'
                         }`}
                       >
-                        <div className="flex items-center space-x-3 min-w-0">
+                        <div className="flex items-center space-x-2.5 min-w-0">
+                          <ChannelLogo channel={row.channel} size="sm" />
                           <span
-                            className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-black font-mono shrink-0 ${
+                            className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black font-mono shrink-0 ${
                               isRowFocused
                                 ? 'bg-slate-950 text-cyan-400'
                                 : 'bg-cyan-950 text-cyan-300 border border-cyan-800/80'
@@ -1271,7 +1280,7 @@ export const TVPlayer: React.FC<TVPlayerProps> = ({ initialChannelNumber = 1, on
                           <div className="min-w-0">
                             <div className="text-xs font-black truncate">{row.channel.name}</div>
                             <div className={`text-[10px] truncate ${isRowFocused ? 'text-slate-900' : 'text-slate-400'}`}>
-                              {row.channel.groupTitle}
+                              {row.channel.callSign || row.channel.groupTitle}
                             </div>
                           </div>
                         </div>

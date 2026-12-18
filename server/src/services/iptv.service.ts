@@ -4,6 +4,29 @@ import { SchedulerService } from './scheduler.service.js';
 
 export class IptvService {
   /**
+   * Resolves a publicly reachable logo URL for M3U and XMLTV feeds.
+   */
+  static resolveChannelLogoUrl(ch: { id: string; logoUrl?: string | null }, baseUrl: string): string {
+    const cleanBase = baseUrl.replace(/\/+$/, '');
+    if (ch.logoUrl) {
+      if (ch.logoUrl.startsWith('http://') || ch.logoUrl.startsWith('https://')) {
+        return ch.logoUrl;
+      }
+      if (ch.logoUrl.startsWith('/')) {
+        return `${cleanBase}${ch.logoUrl}`;
+      }
+    }
+    return `${cleanBase}/api/channels/${ch.id}/logo`;
+  }
+
+  /**
+   * Sanitizes a string for use inside a quoted M3U EXTINF attribute.
+   */
+  static sanitizeM3uAttr(value: string): string {
+    return value.replace(/["\r\n]+/g, ' ').trim();
+  }
+
+  /**
    * Formats a date into XMLTV timestamp: YYYYMMDDHHMMSS +0000
    */
   private static formatXmltvDate(date: Date): string {
@@ -30,15 +53,27 @@ export class IptvService {
 
     for (const ch of channels) {
       const tvgId = `magictv.${ch.number}`;
-      const tvgName = ch.name;
+      const tvgName = this.sanitizeM3uAttr(ch.name);
       const tvgChno = ch.number;
-      const logo = ch.logoUrl || `${baseUrl}/api/channels/${ch.id}/logo`;
-      const group = ch.groupTitle || 'Movies';
+      const logo = this.sanitizeM3uAttr(this.resolveChannelLogoUrl(ch, baseUrl));
+      const group = this.sanitizeM3uAttr(ch.groupTitle || 'Movies');
       const streamUrl = `${baseUrl}/iptv/channels/${ch.number}/stream`;
 
-      lines.push(
-        `#EXTINF:-1 tvg-id="${tvgId}" tvg-name="${tvgName}" tvg-chno="${tvgChno}" tvg-logo="${logo}" group-title="${group}",${ch.name}`
-      );
+      const attrs = [
+        `tvg-id="${tvgId}"`,
+        `tvg-name="${tvgName}"`,
+        `tvg-chno="${tvgChno}"`,
+        `tvg-logo="${logo}"`,
+        `group-title="${group}"`,
+      ];
+      if (ch.language) {
+        attrs.push(`tvg-language="${this.sanitizeM3uAttr(ch.language)}"`);
+      }
+      if (ch.country) {
+        attrs.push(`tvg-country="${this.sanitizeM3uAttr(ch.country)}"`);
+      }
+
+      lines.push(`#EXTINF:-1 ${attrs.join(' ')},${ch.name}`);
       lines.push(streamUrl);
     }
 
@@ -70,9 +105,10 @@ export class IptvService {
       const chEle = root.ele('channel', { id: tvgId });
       chEle.ele('display-name').txt(ch.name);
       chEle.ele('display-name').txt(String(ch.number));
-      if (ch.logoUrl) {
-        chEle.ele('icon', { src: ch.logoUrl });
+      if (ch.callSign) {
+        chEle.ele('display-name').txt(ch.callSign);
       }
+      chEle.ele('icon', { src: this.resolveChannelLogoUrl(ch, baseUrl) });
 
       // Ensure channel schedule is populated
       await SchedulerService.ensureSchedule(ch.id, hoursAhead);

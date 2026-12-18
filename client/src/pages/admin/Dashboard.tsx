@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Radio, Film, Clock, Server, Copy, Check, ExternalLink, Play, Sparkles, HelpCircle } from 'lucide-react';
 import { Channel } from '../../types';
+import { ChannelLogo } from '../../components/ChannelLogo';
 
 interface DashboardProps {
   onSelectChannel: (channel: Channel) => void;
@@ -262,17 +263,22 @@ export const Dashboard: React.FC<DashboardProps> = ({ onLaunchTV, onOpenGuide })
                 key={channel.id}
                 className="group relative bg-slate-900/80 border border-slate-800 hover:border-cyan-500/50 rounded-xl overflow-hidden transition-all duration-200 shadow-md flex flex-col"
               >
-                {/* Header with channel number & title */}
-                <div className="p-4 border-b border-slate-800/80 flex items-center justify-between bg-slate-950/40">
-                  <div className="flex items-center space-x-3">
-                    <span className="w-8 h-8 rounded-lg bg-cyan-950 border border-cyan-800/60 text-cyan-300 font-extrabold flex items-center justify-center text-sm shadow-inner">
-                      {channel.number}
-                    </span>
-                    <div>
-                      <h3 className="font-bold text-white text-sm group-hover:text-cyan-300 transition-colors">
-                        {channel.name}
-                      </h3>
-                      <span className="text-[11px] text-slate-400 font-medium">{channel.groupTitle}</span>
+                {/* Header with channel logo, number & title */}
+                <div className="p-4 border-b border-slate-800/80 flex items-center justify-between bg-slate-950/40 gap-3">
+                  <div className="flex items-center space-x-3 min-w-0">
+                    <ChannelLogo channel={channel} size="sm" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="px-1.5 py-0.5 rounded bg-cyan-950 border border-cyan-800/60 text-cyan-300 font-mono font-extrabold text-[11px] shrink-0">
+                          {channel.number}
+                        </span>
+                        <h3 className="font-bold text-white text-sm group-hover:text-cyan-300 transition-colors truncate">
+                          {channel.name}
+                        </h3>
+                      </div>
+                      <span className="text-[11px] text-slate-400 font-medium block truncate mt-0.5">
+                        {channel.tagline || [channel.callSign, channel.groupTitle].filter(Boolean).join(' • ')}
+                      </span>
                     </div>
                   </div>
 

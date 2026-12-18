@@ -99,6 +99,11 @@ export interface Channel {
   name: string;
   description?: string | null;
   logoUrl?: string | null;
+  callSign?: string | null;
+  tagline?: string | null;
+  accentColor?: string | null;
+  language?: string | null;
+  country?: string | null;
   groupTitle: string;
   type?: 'movie' | 'series' | 'mixed';
   mode: 'continuous' | 'slotted';

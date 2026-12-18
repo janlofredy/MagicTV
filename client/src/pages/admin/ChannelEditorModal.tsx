@@ -1,6 +1,26 @@
-import React, { useState, useEffect } from 'react';
-import { X, Sparkles, Check, Clock, Plus, Trash2, Coffee } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { X, Sparkles, Check, Clock, Plus, Trash2, Coffee, Upload, Image as ImageIcon } from 'lucide-react';
 import { Channel } from '../../types';
+
+const ACCENT_PRESETS = [
+  '#06b6d4', // Cyan
+  '#3b82f6', // Blue
+  '#a855f7', // Purple
+  '#ec4899', // Pink
+  '#ef4444', // Red
+  '#f59e0b', // Amber
+  '#10b981', // Emerald
+  '#64748b', // Slate
+];
+
+function deriveBadgePreview(name: string, callSign: string): string {
+  const cleaned = callSign.trim();
+  if (cleaned) return cleaned.toUpperCase().slice(0, 6);
+  const words = name.replace(/[^a-zA-Z0-9\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'TV';
+  if (words.length === 1) return words[0].slice(0, 4).toUpperCase();
+  return words.map(w => w[0]).join('').slice(0, 5).toUpperCase();
+}
 
 interface ChannelEditorModalProps {
   channel: Channel | null;
@@ -16,6 +36,14 @@ export const ChannelEditorModal: React.FC<ChannelEditorModalProps> = ({
   const [number, setNumber] = useState(channel ? channel.number : 1);
   const [name, setName] = useState(channel ? channel.name : '');
   const [description, setDescription] = useState(channel?.description || '');
+  const [logoUrl, setLogoUrl] = useState(channel?.logoUrl || '');
+  const [callSign, setCallSign] = useState(channel?.callSign || '');
+  const [tagline, setTagline] = useState(channel?.tagline || '');
+  const [accentColor, setAccentColor] = useState(channel?.accentColor || '#06b6d4');
+  const [language, setLanguage] = useState(channel?.language || '');
+  const [country, setCountry] = useState(channel?.country || '');
+  const [logoUploadError, setLogoUploadError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [groupTitle, setGroupTitle] = useState(channel?.groupTitle || 'Movies');
   const [channelType, setChannelType] = useState<'movie' | 'series' | 'mixed'>(channel?.type || 'movie');
   const [playMode, setPlayMode] = useState<'shuffle' | 'sequential'>(channel?.playMode || 'shuffle');
@@ -95,6 +123,30 @@ export const ChannelEditorModal: React.FC<ChannelEditorModalProps> = ({
     );
   };
 
+  const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setLogoUploadError(null);
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 1024 * 1024) {
+      setLogoUploadError('Logo file must be 1 MB or smaller.');
+      e.target.value = '';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setLogoUrl(reader.result);
+      }
+    };
+    reader.onerror = () => {
+      setLogoUploadError('Failed to read image file.');
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -115,7 +167,13 @@ export const ChannelEditorModal: React.FC<ChannelEditorModalProps> = ({
     const payload = {
       number: Number(number),
       name,
-      description,
+      description: description.trim() || null,
+      logoUrl: logoUrl.trim() || null,
+      callSign: callSign.trim() || null,
+      tagline: tagline.trim() || null,
+      accentColor: accentColor.trim() || null,
+      language: language.trim() || null,
+      country: country.trim() || null,
       groupTitle,
       type: channelType,
       playMode,
@@ -328,15 +386,183 @@ export const ChannelEditorModal: React.FC<ChannelEditorModalProps> = ({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1.5">Description (Optional)</label>
-            <input
-              type="text"
-              placeholder="Brief overview of what airs on this channel..."
-              value={description}
-              onChange={e => setDescription(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
-            />
+          {/* Channel Identity & Metadata */}
+          <div className="p-4 bg-slate-950/60 border border-slate-800 rounded-xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold text-cyan-400 uppercase tracking-wider flex items-center gap-1.5">
+                <ImageIcon className="w-3.5 h-3.5" />
+                <span>Channel Identity & Metadata</span>
+              </h3>
+              <span className="text-[11px] text-slate-500">Auto-generates badge if no logo is set</span>
+            </div>
+
+            {/* Logo Preview + URL + Upload */}
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+              <div
+                className="w-16 h-16 rounded-2xl bg-slate-900 border-2 flex flex-col items-center justify-center overflow-hidden shrink-0 shadow-md relative"
+                style={{ borderColor: `${accentColor}88` }}
+              >
+                {logoUrl.trim() ? (
+                  <img
+                    src={logoUrl.trim()}
+                    alt="Channel logo preview"
+                    className="w-full h-full object-cover"
+                    onError={e => {
+                      (e.currentTarget as HTMLImageElement).style.display = 'none';
+                    }}
+                  />
+                ) : (
+                  <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 to-slate-950 p-1">
+                    <span
+                      className="text-[9px] font-mono font-extrabold px-1.5 rounded"
+                      style={{ color: accentColor, backgroundColor: `${accentColor}22` }}
+                    >
+                      CH {number || 1}
+                    </span>
+                    <span className="text-sm font-black text-white tracking-wider mt-0.5">
+                      {deriveBadgePreview(name || 'Channel', callSign)}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex-1 w-full space-y-2">
+                <label className="block text-xs font-semibold text-slate-400">Channel Logo URL or Upload</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    placeholder="https://example.com/logo.png or upload below"
+                    value={logoUrl}
+                    onChange={e => {
+                      setLogoUrl(e.target.value);
+                      setLogoUploadError(null);
+                    }}
+                    className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
+                  />
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif"
+                    onChange={handleLogoFileChange}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Upload</span>
+                  </button>
+                  {logoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLogoUrl('');
+                        setLogoUploadError(null);
+                      }}
+                      className="px-2.5 py-2 bg-slate-900 hover:bg-rose-950/60 text-slate-400 hover:text-rose-300 border border-slate-800 rounded-lg text-xs transition-colors"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                {logoUploadError && (
+                  <p className="text-[11px] text-rose-400">{logoUploadError}</p>
+                )}
+              </div>
+            </div>
+
+            {/* Call Sign & Accent Color */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Call Sign (Optional)</label>
+                <input
+                  type="text"
+                  maxLength={12}
+                  placeholder="e.g. MGTV, SCIFI"
+                  value={callSign}
+                  onChange={e => setCallSign(e.target.value.toUpperCase())}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white font-mono uppercase focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Accent Color</label>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {ACCENT_PRESETS.map(hex => (
+                    <button
+                      key={hex}
+                      type="button"
+                      onClick={() => setAccentColor(hex)}
+                      className={`w-6 h-6 rounded-full border-2 transition-transform ${
+                        accentColor.toLowerCase() === hex ? 'border-white scale-110' : 'border-slate-800 hover:scale-105'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                      title={hex}
+                    />
+                  ))}
+                  <input
+                    type="color"
+                    value={accentColor}
+                    onChange={e => setAccentColor(e.target.value)}
+                    className="w-7 h-7 rounded bg-transparent border-0 cursor-pointer p-0"
+                    title="Custom color"
+                  />
+                  <span className="text-[11px] font-mono text-slate-400 ml-1">{accentColor}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Tagline */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1.5">Tagline / Slogan (Optional)</label>
+              <input
+                type="text"
+                maxLength={160}
+                placeholder="e.g. 24/7 Non-Stop Action Cinema"
+                value={tagline}
+                onChange={e => setTagline(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
+              />
+            </div>
+
+            {/* Language & Country */}
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Language (Optional)</label>
+                <input
+                  type="text"
+                  maxLength={16}
+                  placeholder="e.g. en"
+                  value={language}
+                  onChange={e => setLanguage(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Country (Optional)</label>
+                <input
+                  type="text"
+                  maxLength={16}
+                  placeholder="e.g. US"
+                  value={country}
+                  onChange={e => setCountry(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1.5">Description (Optional)</label>
+              <input
+                type="text"
+                placeholder="Brief overview of what airs on this channel..."
+                value={description}
+                onChange={e => setDescription(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
+              />
+            </div>
           </div>
 
           {/* Smart Rules Section */}
