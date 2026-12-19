@@ -207,6 +207,35 @@ export function computeSafeBadgeFontSize(badge: string): number {
 }
 
 /**
+ * Generates the full-bleed 256x256 branded MagicTV SVG icon for the flagship Magic TV channel.
+ */
+export function generateMagicTvLogoSvg(): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" preserveAspectRatio="xMidYMid meet" overflow="hidden" role="img" aria-label="Magic TV">
+  <defs>
+    <clipPath id="magictv-frame">
+      <rect x="0" y="0" width="256" height="256" />
+    </clipPath>
+    <linearGradient id="magictv-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#06b6d4" />
+      <stop offset="50%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#4f46e5" />
+    </linearGradient>
+    <linearGradient id="magictv-screen" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#020617" />
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#magictv-frame)">
+    <rect x="0" y="0" width="256" height="256" fill="url(#magictv-bg)" />
+    <rect x="28" y="40" width="200" height="150" rx="16" fill="url(#magictv-screen)" stroke="#38bdf8" stroke-width="4" stroke-opacity="0.55" />
+    <path d="M105 90 L170 115 L105 140 Z" fill="#38bdf8" />
+    <rect x="110" y="190" width="36" height="20" rx="3" fill="#1e293b" />
+    <rect x="78" y="210" width="100" height="8" rx="4" fill="#334155" />
+  </g>
+</svg>`;
+}
+
+/**
  * Generates a crisp, full-bleed 256x256 broadcast-style SVG station badge for a channel.
  */
 export function generateChannelLogoSvg(channel: {

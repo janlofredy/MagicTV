@@ -2,11 +2,16 @@ import { describe, it, expect } from 'vitest';
 import {
   deriveCallSign,
   generateChannelLogoSvg,
+  generateMagicTvLogoSvg,
   parseDataUriImage,
   resolveAccentColor,
   estimateTextWidthRatio,
   computeSafeBadgeFontSize,
 } from '../services/channel-logo.service.js';
+import {
+  resolveGenreAliases,
+  buildMediaItemPosterUrls,
+} from '../services/channel-artwork.service.js';
 import { IptvService } from '../services/iptv.service.js';
 
 describe('Channel Metadata & Logo Service', () => {
@@ -107,6 +112,65 @@ describe('Channel Metadata & Logo Service', () => {
       expect(parseDataUriImage('data:text/html;base64,PHNjcmlwdD4=')).toBeNull();
       expect(parseDataUriImage('not-a-data-uri')).toBeNull();
       expect(parseDataUriImage('data:image/png;base64,')).toBeNull();
+    });
+  });
+
+  describe('generateMagicTvLogoSvg', () => {
+    it('generates full-bleed 256x256 branded MagicTV SVG', () => {
+      const svg = generateMagicTvLogoSvg();
+      expect(svg).toContain('viewBox="0 0 256 256"');
+      expect(svg).toContain('preserveAspectRatio="xMidYMid meet"');
+      expect(svg).toContain('overflow="hidden"');
+      expect(svg).toContain('aria-label="Magic TV"');
+    });
+  });
+
+  describe('Channel Artwork Helpers', () => {
+    it('resolves genre aliases between Sci-Fi and Science Fiction', () => {
+      expect(resolveGenreAliases('Sci-Fi')).toEqual(['Sci-Fi', 'Science Fiction']);
+      expect(resolveGenreAliases('Science Fiction')).toEqual(['Science Fiction', 'Sci-Fi']);
+      expect(resolveGenreAliases('Action')).toEqual(['Action']);
+    });
+
+    it('builds poster URLs for Jellyfin series/movies, Plex, and external URLs', () => {
+      expect(
+        buildMediaItemPosterUrls(
+          {
+            posterUrl: '/Items/ep1/Images/Primary',
+            seriesId: 'series1',
+            serverItemId: 'ep1',
+            server: { type: 'jellyfin', url: 'http://jf:8096/', token: 'tok' },
+          },
+          true
+        )
+      ).toEqual([
+        'http://jf:8096/Items/series1/Images/Primary?api_key=tok',
+        'http://jf:8096/Items/ep1/Images/Primary?api_key=tok',
+      ]);
+
+      expect(
+        buildMediaItemPosterUrls(
+          {
+            posterUrl: '/library/metadata/99/thumb/1',
+            seriesId: null,
+            serverItemId: '99',
+            server: { type: 'plex', url: 'http://plex:32400', token: 'ptok' },
+          },
+          false
+        )
+      ).toEqual(['http://plex:32400/library/metadata/99/thumb/1?X-Plex-Token=ptok']);
+
+      expect(
+        buildMediaItemPosterUrls(
+          {
+            posterUrl: 'https://img.example.com/poster.jpg',
+            seriesId: null,
+            serverItemId: '1',
+            server: { type: 'jellyfin', url: 'http://jf:8096', token: 'tok' },
+          },
+          false
+        )
+      ).toEqual(['https://img.example.com/poster.jpg']);
     });
   });
 

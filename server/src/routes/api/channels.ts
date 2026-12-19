@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { prisma } from '../../db.js';
 import { SchedulerService } from '../../services/scheduler.service.js';
 import { AutoChannelService } from '../../services/auto-channel.service.js';
-import { generateChannelLogoSvg, parseDataUriImage } from '../../services/channel-logo.service.js';
+import { generateChannelLogoSvg, generateMagicTvLogoSvg, parseDataUriImage } from '../../services/channel-logo.service.js';
+import { fetchChannelArtwork } from '../../services/channel-artwork.service.js';
 import { z } from 'zod';
 
 const router = Router();
@@ -294,47 +295,20 @@ router.get('/:id/logo', async (req, res) => {
         channel.logoUrl.startsWith('/api/')
       ) {
         return res.redirect(302, channel.logoUrl);
-      } else if (channel.logoUrl.startsWith('/')) {
-        // Legacy relative upstream path (e.g. Jellyfin /Items/... or Plex /library/...)
-        let item = await prisma.mediaItem.findFirst({
-          where: { posterUrl: channel.logoUrl },
-          include: { server: true },
-        });
-        if (!item) {
-          item = await prisma.mediaItem.findFirst({
-            where: { seriesName: channel.name },
-            include: { server: true },
-          });
-        }
-
-        if (item?.server) {
-          const base = item.server.url.replace(/\/+$/, '');
-          const candidateUrls: string[] = [];
-          if (item.server.type === 'jellyfin') {
-            if (item.seriesId) {
-              candidateUrls.push(`${base}/Items/${item.seriesId}/Images/Primary?api_key=${item.server.token}`);
-            }
-            candidateUrls.push(`${base}${channel.logoUrl}?api_key=${item.server.token}`);
-          } else if (item.server.type === 'plex') {
-            candidateUrls.push(`${base}${channel.logoUrl}?X-Plex-Token=${item.server.token}`);
-          }
-
-          for (const targetUrl of candidateUrls) {
-            try {
-              const upstream = await fetch(targetUrl, { signal: AbortSignal.timeout(10000) });
-              if (upstream.ok) {
-                const contentType = upstream.headers.get('content-type') || 'image/jpeg';
-                res.setHeader('Content-Type', contentType);
-                res.setHeader('Cache-Control', 'public, max-age=86400');
-                const buffer = Buffer.from(await upstream.arrayBuffer());
-                return res.send(buffer);
-              }
-            } catch {
-              // Fall through to next candidate or SVG fallback
-            }
-          }
-        }
       }
+    }
+
+    if (!channel.logoUrl && channel.name.toLowerCase() === 'magic tv') {
+      res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      return res.send(generateMagicTvLogoSvg());
+    }
+
+    const artwork = await fetchChannelArtwork(channel);
+    if (artwork) {
+      res.setHeader('Content-Type', artwork.contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      return res.send(artwork.buffer);
     }
 
     const svg = generateChannelLogoSvg(channel);
