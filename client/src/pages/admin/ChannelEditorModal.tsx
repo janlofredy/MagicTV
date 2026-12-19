@@ -404,7 +404,13 @@ export const ChannelEditorModal: React.FC<ChannelEditorModalProps> = ({
               >
                 {logoUrl.trim() ? (
                   <img
-                    src={logoUrl.trim()}
+                    src={
+                      logoUrl.trim().startsWith('/') &&
+                      !logoUrl.trim().startsWith('/api/') &&
+                      channel?.id
+                        ? `/api/channels/${channel.id}/logo`
+                        : logoUrl.trim()
+                    }
                     alt="Channel logo preview"
                     className="w-full h-full object-cover"
                     onError={e => {

@@ -350,7 +350,7 @@ export class AutoChannelService {
         const key = ep.seriesName.trim();
         const existing = seriesMap.get(key);
         const resolvedPoster = ep.posterUrl
-          ? (ep.posterUrl.startsWith('http') ? ep.posterUrl : `/api/proxy/image?mediaId=${ep.id}`)
+          ? (ep.posterUrl.startsWith('http') ? ep.posterUrl : `/api/proxy/image?mediaId=${ep.id}&type=series`)
           : undefined;
         if (existing) {
           existing.count++;

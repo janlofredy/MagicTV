@@ -20,7 +20,7 @@ function resolveLogoSrc(channel: ChannelLogoProps['channel']): string {
     url &&
     (url.startsWith('http://') ||
       url.startsWith('https://') ||
-      url.startsWith('/') ||
+      url.startsWith('/api/') ||
       url.startsWith('data:image/'))
   ) {
     return url;

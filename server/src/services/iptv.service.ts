@@ -12,7 +12,7 @@ export class IptvService {
       if (ch.logoUrl.startsWith('http://') || ch.logoUrl.startsWith('https://')) {
         return ch.logoUrl;
       }
-      if (ch.logoUrl.startsWith('/')) {
+      if (ch.logoUrl.startsWith('/api/')) {
         return `${cleanBase}${ch.logoUrl}`;
       }
     }

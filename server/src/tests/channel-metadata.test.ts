@@ -122,13 +122,27 @@ describe('Channel Metadata & Logo Service', () => {
       ).toBe('https://cdn.example.com/logo.png');
     });
 
-    it('prefixes relative paths with baseUrl', () => {
+    it('prefixes /api/ relative paths with baseUrl and routes legacy upstream paths to /api/channels/:id/logo', () => {
       expect(
         IptvService.resolveChannelLogoUrl(
           { id: 'ch1', logoUrl: '/api/proxy/image?mediaId=m1' },
           baseUrl
         )
       ).toBe('http://localhost:8000/api/proxy/image?mediaId=m1');
+
+      expect(
+        IptvService.resolveChannelLogoUrl(
+          { id: 'ch33', logoUrl: '/Items/abc/Images/Primary' },
+          baseUrl
+        )
+      ).toBe('http://localhost:8000/api/channels/ch33/logo');
+
+      expect(
+        IptvService.resolveChannelLogoUrl(
+          { id: 'ch34', logoUrl: '/library/metadata/123/thumb/456' },
+          baseUrl
+        )
+      ).toBe('http://localhost:8000/api/channels/ch34/logo');
     });
 
     it('falls back to /api/channels/:id/logo for data URIs and null logos', () => {

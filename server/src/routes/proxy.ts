@@ -21,33 +21,48 @@ router.get('/image', async (req, res) => {
       return res.status(404).send('Media item not found');
     }
 
-    let targetUrl: string | null = null;
+    const candidateUrls: string[] = [];
     const server = item.server;
     const rawPath = type === 'backdrop' ? item.backdropUrl : item.posterUrl;
 
-    if (!rawPath) {
+    if (!rawPath && !(type === 'series' && server.type === 'jellyfin' && item.seriesId)) {
       return res.status(404).send('No image available');
     }
 
-    if (rawPath.startsWith('http://') || rawPath.startsWith('https://')) {
-      targetUrl = rawPath;
-    } else if (server.type === 'plex') {
-      targetUrl = `${server.url.replace(/\/+$/, '')}${rawPath}?X-Plex-Token=${server.token}`;
+    if (rawPath && (rawPath.startsWith('http://') || rawPath.startsWith('https://'))) {
+      candidateUrls.push(rawPath);
+    } else if (server.type === 'plex' && rawPath) {
+      candidateUrls.push(`${server.url.replace(/\/+$/, '')}${rawPath}?X-Plex-Token=${server.token}`);
     } else if (server.type === 'jellyfin') {
+      const base = server.url.replace(/\/+$/, '');
+      if (type === 'series' && item.seriesId) {
+        candidateUrls.push(`${base}/Items/${item.seriesId}/Images/Primary?api_key=${server.token}`);
+      }
       const imgType = type === 'backdrop' ? 'Backdrop' : 'Primary';
-      targetUrl = `${server.url.replace(/\/+$/, '')}/Items/${item.serverItemId}/Images/${imgType}?api_key=${server.token}`;
+      candidateUrls.push(`${base}/Items/${item.serverItemId}/Images/${imgType}?api_key=${server.token}`);
     }
 
-    if (!targetUrl) {
+    if (candidateUrls.length === 0) {
       return res.status(404).send('Could not construct image URL');
     }
 
-    const imageRes = await fetch(targetUrl, {
-      signal: AbortSignal.timeout(10000),
-    });
+    let imageRes: Response | null = null;
+    for (const targetUrl of candidateUrls) {
+      try {
+        const resAttempt = await fetch(targetUrl, {
+          signal: AbortSignal.timeout(10000),
+        });
+        if (resAttempt.ok) {
+          imageRes = resAttempt;
+          break;
+        }
+      } catch {
+        // Try next candidate URL
+      }
+    }
 
-    if (!imageRes.ok) {
-      return res.status(imageRes.status).send('Failed to fetch upstream image');
+    if (!imageRes) {
+      return res.status(502).send('Failed to fetch upstream image');
     }
 
     const contentType = imageRes.headers.get('content-type') || 'image/jpeg';
