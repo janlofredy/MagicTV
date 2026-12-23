@@ -4,6 +4,7 @@ import { intermissionAudio } from '../utils/intermissionAudio.js';
 
 interface BathroomBreakProgram {
   id: string;
+  mediaItemId?: string;
   title: string;
   overview?: string | null;
   posterUrl?: string | null;
@@ -17,6 +18,7 @@ interface BathroomBreakProgram {
 
 interface NextProgramPreview {
   id: string;
+  mediaItemId?: string;
   title: string;
   type?: string;
   seriesName?: string | null;
@@ -143,7 +145,25 @@ export const BathroomBreakScreen: React.FC<BathroomBreakScreenProps> = ({
     .replace(/\s*\((Part 1|Part 2|Intermission[^)]*)\)/gi, '')
     .trim();
 
-  const backdropImage = currentProgram.backdropUrl || nextProgram?.posterUrl || currentProgram.posterUrl;
+  const resolveArtworkUrl = (
+    rawUrl?: string | null,
+    mediaItemId?: string,
+    imgType: 'poster' | 'backdrop' = 'poster'
+  ): string | null => {
+    if (!rawUrl) return null;
+    if (rawUrl.startsWith('https://') || rawUrl.startsWith('/api/')) return rawUrl;
+    if (mediaItemId) {
+      return `/api/proxy/image?mediaId=${mediaItemId}&type=${imgType}`;
+    }
+    return rawUrl;
+  };
+
+  const currentPosterSrc = resolveArtworkUrl(currentProgram.posterUrl, currentProgram.mediaItemId, 'poster');
+  const nextPosterSrc = resolveArtworkUrl(nextProgram?.posterUrl, nextProgram?.mediaItemId, 'poster');
+  const backdropImage =
+    resolveArtworkUrl(currentProgram.backdropUrl, currentProgram.mediaItemId, 'backdrop') ||
+    nextPosterSrc ||
+    currentPosterSrc;
 
   return (
     <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/95 backdrop-blur-md select-none text-center p-6 overflow-hidden">
@@ -261,9 +281,9 @@ export const BathroomBreakScreen: React.FC<BathroomBreakScreenProps> = ({
               </div>
 
               <div className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-950/80 border border-slate-800/90">
-                {(isMidMovie ? currentProgram.posterUrl : nextProgram?.posterUrl) ? (
+                {(isMidMovie ? currentPosterSrc : nextPosterSrc) ? (
                   <img
-                    src={(isMidMovie ? currentProgram.posterUrl : nextProgram?.posterUrl) || ''}
+                    src={(isMidMovie ? currentPosterSrc : nextPosterSrc) || ''}
                     alt=""
                     className="w-10 h-14 object-cover rounded-lg border border-slate-800 shrink-0"
                   />

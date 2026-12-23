@@ -2,14 +2,11 @@ import { Router } from 'express';
 import { IptvService } from '../services/iptv.service.js';
 import { SchedulerService } from '../services/scheduler.service.js';
 import { FfmpegPlayoutService } from '../services/ffmpeg-playout.service.js';
+import { getPublicBaseUrl } from '../utils/url.js';
 
 const router = Router();
 
-const getBaseUrl = (req: any) => {
-  const host = req.get('host');
-  const protocol = req.protocol;
-  return process.env.BASE_URL || `${protocol}://${host}`;
-};
+const getBaseUrl = (req: any) => getPublicBaseUrl(req);
 
 // GET /iptv/channels.m3u & /iptv/channels.m3u8 - M3U Playlist
 router.get(['/channels.m3u', '/channels.m3u8'], async (req, res) => {

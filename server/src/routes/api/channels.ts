@@ -4,6 +4,7 @@ import { SchedulerService } from '../../services/scheduler.service.js';
 import { AutoChannelService } from '../../services/auto-channel.service.js';
 import { generateChannelLogoSvg, generateMagicTvLogoSvg, parseDataUriImage } from '../../services/channel-logo.service.js';
 import { fetchChannelArtwork } from '../../services/channel-artwork.service.js';
+import { getPublicBaseUrl } from '../../utils/url.js';
 import { z } from 'zod';
 
 const router = Router();
@@ -64,8 +65,7 @@ router.get('/', async (req, res) => {
     });
 
     const now = new Date();
-    const host = req.get('host');
-    const baseUrl = process.env.BASE_URL || (host ? `${req.protocol}://${host}` : 'http://localhost:8000');
+    const baseUrl = getPublicBaseUrl(req);
 
     // Batch fetch all active/current schedules across channels in a single query
     const currentSchedules = await prisma.programSchedule.findMany({

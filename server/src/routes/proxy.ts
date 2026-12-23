@@ -1,7 +1,21 @@
 import { Router } from 'express';
 import { prisma } from '../db.js';
+import { proxyMediaStream, verifyProxyUrl } from '../services/stream-proxy.service.js';
 
 const router = Router();
+
+// GET /api/proxy/stream?u=<base64url>&s=<hmac>
+router.get('/stream', async (req, res) => {
+  const u = typeof req.query.u === 'string' ? req.query.u : '';
+  const s = typeof req.query.s === 'string' ? req.query.s : '';
+  const targetUrl = verifyProxyUrl(u, s);
+
+  if (!targetUrl) {
+    return res.status(403).send('Invalid or expired stream proxy signature');
+  }
+
+  await proxyMediaStream(targetUrl, req, res);
+});
 
 // GET /api/proxy/image?mediaId=...&type=poster|backdrop
 router.get('/image', async (req, res) => {

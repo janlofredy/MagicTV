@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { SchedulerService } from '../services/scheduler.service.js';
+import { proxyMediaStream } from '../services/stream-proxy.service.js';
 
 const router = Router();
 
@@ -50,13 +51,17 @@ router.get(['/:channelNumber/stream', '/:channelNumber/stream.m3u8'], async (req
       overrideProgramId
     );
     
-    // Ensure clients and intermediate proxies/tuner clients do not cache the 302 redirect
+    // Ensure clients and intermediate proxies/tuner clients do not cache the stream response
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
 
-    // HTTP 302 Found redirect directly to the Plex / Jellyfin media stream with calculated offset
-    res.redirect(302, redirectUrl);
+    if (req.query.redirect === '1' || req.query.mode === 'direct') {
+      res.redirect(302, redirectUrl);
+      return;
+    }
+
+    await proxyMediaStream(redirectUrl, req, res);
   } catch (err: any) {
     console.error(`Playout redirect error for channel ${channelNumber}:`, err);
     res.status(500).send(`Playout error: ${err.message}`);
