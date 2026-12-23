@@ -1,6 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import { spawn } from 'child_process';
 
 const FONT_CANDIDATES = [
@@ -16,6 +17,30 @@ export function findSystemFontPath(): string | undefined {
   for (const candidate of FONT_CANDIDATES) {
     if (fs.existsSync(candidate)) {
       return candidate;
+    }
+  }
+  return undefined;
+}
+
+export function findBreakAudioPath(): string | undefined {
+  const candidates: string[] = [];
+  if (process.env.BREAK_AUDIO_PATH) {
+    candidates.push(process.env.BREAK_AUDIO_PATH);
+  }
+  const currentDir = path.dirname(fileURLToPath(import.meta.url));
+  candidates.push(
+    path.resolve(currentDir, '../../assets/bathroom-break-music.mp3'),
+    path.resolve(process.cwd(), 'assets/bathroom-break-music.mp3'),
+    path.resolve(process.cwd(), 'server/assets/bathroom-break-music.mp3')
+  );
+  for (const candidate of candidates) {
+    try {
+      const stat = fs.statSync(candidate);
+      if (stat.isFile() && stat.size > 0) {
+        return candidate;
+      }
+    } catch {
+      // Try next candidate
     }
   }
   return undefined;
@@ -52,7 +77,8 @@ function escapeDrawtext(text: string): string {
 export function buildBreakClipGenerateArgs(
   durationSeconds: number,
   outputPath: string,
-  fontPath?: string
+  fontPath?: string,
+  audioPath?: string
 ): string[] {
   const dur = Math.max(30, Math.min(1800, Math.floor(durationSeconds)));
   const fontPrefix = fontPath ? `fontfile='${escapeDrawtext(fontPath)}':` : '';
@@ -68,9 +94,13 @@ export function buildBreakClipGenerateArgs(
     `drawtext=${fontPrefix}text='${countdownExpr}':fontcolor=0xfacc15:fontsize=112:x=(w-text_w)/2:y=h*0.50`,
   ].join(',');
 
-  // Warm major-7th cinema-lounge chord pad (C4, E4, G4, B4) with gentle swell
+  // Warm major-7th cinema-lounge chord pad fallback when no MP3 asset is present
   const audioExpr =
     '0.10*(sin(2*PI*261.63*t)+0.8*sin(2*PI*329.63*t)+0.7*sin(2*PI*392.00*t)+0.5*sin(2*PI*493.88*t))*(0.7+0.3*sin(2*PI*0.25*t))';
+
+  const audioInputs = audioPath
+    ? ['-stream_loop', '-1', '-i', audioPath]
+    : ['-f', 'lavfi', '-i', `aevalsrc=${audioExpr}:s=48000:c=stereo:d=${dur}`];
 
   return [
     '-hide_banner',
@@ -78,8 +108,8 @@ export function buildBreakClipGenerateArgs(
     '-y',
     '-f', 'lavfi',
     '-i', `color=c=#0b1120:s=1280x720:r=24:d=${dur}`,
-    '-f', 'lavfi',
-    '-i', `aevalsrc=${audioExpr}:s=48000:c=stereo:d=${dur}`,
+    ...audioInputs,
+    '-t', String(dur),
     '-vf', videoFilter,
     '-c:v', 'libx264',
     '-preset', 'ultrafast',
@@ -90,6 +120,7 @@ export function buildBreakClipGenerateArgs(
     '-b:a', '128k',
     '-ar', '48000',
     '-ac', '2',
+    ...(audioPath ? ['-shortest'] : []),
     '-f', 'mpegts',
     outputPath,
   ];
@@ -101,7 +132,7 @@ export class BreakClipService {
   static async ensureBreakClip(durationSeconds: number = 300): Promise<string> {
     const dur = Math.max(30, Math.min(1800, Math.floor(durationSeconds || 300)));
     const cacheDir = getCacheDir();
-    const targetPath = path.join(cacheDir, `bathroom-break-${dur}s.ts`);
+    const targetPath = path.join(cacheDir, `bathroom-break-v2-${dur}s.ts`);
 
     try {
       const stat = fs.statSync(targetPath);
@@ -121,7 +152,8 @@ export class BreakClipService {
       fs.mkdirSync(cacheDir, { recursive: true });
       const tmpPath = `${targetPath}.tmp.ts`;
       const fontPath = findSystemFontPath();
-      const args = buildBreakClipGenerateArgs(dur, tmpPath, fontPath);
+      const audioPath = findBreakAudioPath();
+      const args = buildBreakClipGenerateArgs(dur, tmpPath, fontPath, audioPath);
 
       await new Promise<void>((resolve, reject) => {
         const proc = spawn(getFfmpegBinary(), args, { stdio: ['ignore', 'ignore', 'pipe'] });

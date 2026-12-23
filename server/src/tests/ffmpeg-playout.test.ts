@@ -34,17 +34,32 @@ describe('FFmpeg Option 1 Continuous MPEG-TS Playout', () => {
   });
 
   describe('buildBreakClipGenerateArgs', () => {
-    it('builds lavfi video + drawtext countdown + aevalsrc lounge audio MPEG-TS args', () => {
-      const args = buildBreakClipGenerateArgs(300, '/tmp/break-300s.ts', '/usr/share/fonts/DejaVuSans-Bold.ttf');
+    it('uses looped MP3 audio asset when audioPath is provided', () => {
+      const args = buildBreakClipGenerateArgs(
+        300,
+        '/tmp/break-300s.ts',
+        '/usr/share/fonts/DejaVuSans-Bold.ttf',
+        '/app/server/assets/bathroom-break-music.mp3'
+      );
       const joined = args.join(' ');
 
       expect(joined).toContain('drawtext=');
       expect(joined).toContain('BATHROOM BREAK');
-      expect(joined).toContain('aevalsrc=');
+      expect(joined).toContain('-stream_loop -1 -i /app/server/assets/bathroom-break-music.mp3');
+      expect(joined).toContain('-shortest');
       expect(joined).toContain('-c:v libx264');
       expect(joined).toContain('-c:a aac');
       expect(joined).toContain('-f mpegts');
       expect(args[args.length - 1]).toBe('/tmp/break-300s.ts');
+    });
+
+    it('falls back to lavfi aevalsrc audio when no audioPath is provided', () => {
+      const args = buildBreakClipGenerateArgs(300, '/tmp/break-300s.ts', '/usr/share/fonts/DejaVuSans-Bold.ttf');
+      const joined = args.join(' ');
+
+      expect(joined).toContain('drawtext=');
+      expect(joined).toContain('aevalsrc=');
+      expect(joined).not.toContain('-stream_loop');
     });
   });
 

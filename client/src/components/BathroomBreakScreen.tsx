@@ -338,6 +338,10 @@ export const BathroomBreakScreen: React.FC<BathroomBreakScreenProps> = ({
             <span>Skip Break & Play Up Next</span>
           </button>
         ) : null}
+
+        <p className="mt-5 text-[11px] text-slate-500 font-mono">
+          Music: &ldquo;Local Forecast - Elevator&rdquo; by Kevin MacLeod (CC BY 3.0)
+        </p>
       </div>
     </div>
   );

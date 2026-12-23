@@ -33,6 +33,7 @@ RUN npm install --workspace=server --omit=dev
 
 COPY --from=server-builder /app/server/dist ./server/dist
 COPY --from=server-builder /app/server/prisma ./server/prisma
+COPY --from=server-builder /app/server/assets ./server/assets
 COPY --from=server-builder /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=server-builder /app/node_modules/@prisma ./node_modules/@prisma
 COPY --from=client-builder /app/client/dist ./client/dist

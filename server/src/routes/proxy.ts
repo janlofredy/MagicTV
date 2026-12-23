@@ -1,8 +1,19 @@
 import { Router } from 'express';
 import { prisma } from '../db.js';
 import { proxyMediaStream, verifyProxyUrl } from '../services/stream-proxy.service.js';
+import { findBreakAudioPath } from '../services/break-clip.service.js';
 
 const router = Router();
+
+// GET /api/proxy/break-audio - Serve bundled CC-BY bathroom break music
+router.get('/break-audio', (_req, res) => {
+  const audioPath = findBreakAudioPath();
+  if (!audioPath) {
+    return res.status(404).send('Break audio asset not found');
+  }
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.sendFile(audioPath);
+});
 
 // GET /api/proxy/stream?u=<base64url>&s=<hmac>
 router.get('/stream', async (req, res) => {
