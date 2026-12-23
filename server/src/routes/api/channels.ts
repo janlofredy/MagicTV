@@ -120,7 +120,7 @@ router.get('/', async (req, res) => {
         currentProgram = {
           id: current.id,
           mediaItemId: current.mediaItem.id,
-          title: current.mediaItem.title,
+          title: current.title || current.mediaItem.title,
           type: current.mediaItem.type,
           seriesName: current.mediaItem.seriesName,
           seasonNumber: current.mediaItem.seasonNumber,
@@ -147,7 +147,7 @@ router.get('/', async (req, res) => {
       if (next) {
         nextProgram = {
           id: next.id,
-          title: next.mediaItem.title,
+          title: next.title || next.mediaItem.title,
           type: next.mediaItem.type,
           seriesName: next.mediaItem.seriesName,
           seasonNumber: next.mediaItem.seasonNumber,
@@ -156,6 +156,7 @@ router.get('/', async (req, res) => {
           endTime: next.endTime.toISOString(),
           duration: next.duration,
           posterUrl: next.mediaItem.posterUrl,
+          isIntermission: next.isIntermission || false,
         };
       }
 
@@ -232,7 +233,7 @@ router.get('/guide', async (req, res) => {
         id: prog.id,
         channelId: prog.channelId,
         mediaItemId: prog.mediaItemId,
-        title: prog.mediaItem.title,
+        title: prog.title || prog.mediaItem.title,
         type: prog.mediaItem.type,
         seriesName: prog.mediaItem.seriesName,
         seasonNumber: prog.mediaItem.seasonNumber,
@@ -246,6 +247,7 @@ router.get('/guide', async (req, res) => {
         startTime: prog.startTime.toISOString(),
         endTime: prog.endTime.toISOString(),
         duration: prog.duration,
+        isIntermission: prog.isIntermission || false,
       });
     }
 

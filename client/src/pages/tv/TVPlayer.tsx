@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Channel } from '../../types.js';
 import { ChannelLogo } from '../../components/ChannelLogo.js';
+import { BathroomBreakScreen } from '../../components/BathroomBreakScreen.js';
 import Hls from 'hls.js';
-import { ArrowLeft, Tv, Clock, Radio, Sparkles, Volume2, VolumeX, RotateCcw, FastForward, Play, Pause, Sliders, Settings, Moon, Coffee } from 'lucide-react';
+import { ArrowLeft, Tv, Clock, Radio, Sparkles, Volume2, VolumeX, RotateCcw, FastForward, Play, Pause, Sliders, Settings, Moon } from 'lucide-react';
 
 interface TVPlayerProps {
   initialChannelNumber?: number;
@@ -51,6 +52,9 @@ export const TVPlayer: React.FC<TVPlayerProps> = ({ initialChannelNumber = 1, on
   const [showSettingsMenu, setShowSettingsMenu] = useState<boolean>(false);
   const activeProgramIdRef = useRef<string | null>(null);
   const [playoutState, setPlayoutState] = useState<any>(null);
+  const [skippedIntermissionId, setSkippedIntermissionId] = useState<string | null>(null);
+  const playoutStateRef = useRef<any>(null);
+  const isLiveModeRef = useRef<boolean>(true);
   const [channelInputDigits, setChannelInputDigits] = useState('');
 
   // Guide Grid State
@@ -124,26 +128,83 @@ export const TVPlayer: React.FC<TVPlayerProps> = ({ initialChannelNumber = 1, on
     }
   }, [showGuide]);
 
+  const isShowingBathroomBreak = Boolean(
+    playoutState?.isIntermission &&
+    !playoutState?.isOffAir &&
+    skippedIntermissionId !== playoutState?.currentProgram?.id
+  );
+
+  useEffect(() => {
+    playoutStateRef.current = playoutState;
+  }, [playoutState]);
+
+  useEffect(() => {
+    isLiveModeRef.current = isLiveMode;
+  }, [isLiveMode]);
+
+  const stopVideoPlayback = () => {
+    if (hlsRef.current) {
+      hlsRef.current.destroy();
+      hlsRef.current = null;
+    }
+    const video = videoRef.current;
+    if (video) {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    }
+  };
+
   // Fetch live playout state for active channel
+  const fetchPlayout = async () => {
+    if (!activeChannel) return;
+    try {
+      const res = await fetch(`/api/channels/${activeChannel.id}/playout`);
+      if (res.ok) {
+        const state = await res.json();
+        setPlayoutState(state);
+      }
+    } catch (err) {
+      console.error('Failed to load playout:', err);
+    }
+  };
+
   useEffect(() => {
     if (!activeChannel) return;
-
-    const fetchPlayout = async () => {
-      try {
-        const res = await fetch(`/api/channels/${activeChannel.id}/playout`);
-        if (res.ok) {
-          const state = await res.json();
-          setPlayoutState(state);
-        }
-      } catch (err) {
-        console.error('Failed to load playout:', err);
-      }
-    };
 
     fetchPlayout();
     const timer = setInterval(fetchPlayout, 5000);
     return () => clearInterval(timer);
   }, [activeChannel]);
+
+  // Reset skipped intermission flag when program or channel changes
+  useEffect(() => {
+    if (skippedIntermissionId && playoutState?.currentProgram?.id !== skippedIntermissionId) {
+      setSkippedIntermissionId(null);
+    }
+  }, [playoutState?.currentProgram?.id, skippedIntermissionId]);
+
+  // Immediately stop underlying video playback during bathroom breaks or off-air
+  useEffect(() => {
+    if (isShowingBathroomBreak || playoutState?.isOffAir) {
+      stopVideoPlayback();
+    }
+  }, [isShowingBathroomBreak, playoutState?.isOffAir]);
+
+  // Schedule an exact boundary refresh when the current program or break ends
+  useEffect(() => {
+    const endTimeStr = playoutState?.currentProgram?.endTime;
+    if (!endTimeStr || !activeChannel) return;
+
+    const msUntilEnd = new Date(endTimeStr).getTime() - Date.now();
+    if (msUntilEnd <= 0 || msUntilEnd > 12 * 60 * 60 * 1000) return;
+
+    const timer = setTimeout(() => {
+      fetchPlayout();
+    }, Math.max(100, msUntilEnd + 150));
+
+    return () => clearTimeout(timer);
+  }, [playoutState?.currentProgram?.id, playoutState?.currentProgram?.endTime, activeChannel]);
 
   // Track current video playhead time & duration for scrubber
   useEffect(() => {
@@ -152,6 +213,21 @@ export const TVPlayer: React.FC<TVPlayerProps> = ({ initialChannelNumber = 1, on
 
     const handleTimeUpdate = () => {
       setVideoCurrentTime(video.currentTime);
+
+      const state = playoutStateRef.current;
+      if (
+        isLiveModeRef.current &&
+        state?.currentProgram &&
+        !state.isIntermission &&
+        state.nextProgram?.isIntermission
+      ) {
+        const progEndPos = (state.currentProgram.mediaOffset || 0) + state.currentProgram.duration;
+        const currentPos = loadedOffsetRef.current + video.currentTime;
+        if (currentPos >= progEndPos) {
+          video.pause();
+          fetchPlayout();
+        }
+      }
     };
 
     const handleDurationChange = () => {
@@ -204,7 +280,12 @@ export const TVPlayer: React.FC<TVPlayerProps> = ({ initialChannelNumber = 1, on
     }
   }, [playoutState, isLiveMode]);
 
-  const loadStream = async (channelNumber: number, customOffset?: number, quality: string = selectedQuality) => {
+  const loadStream = async (
+    channelNumber: number,
+    customOffset?: number,
+    quality: string = selectedQuality,
+    overrideProgramId?: string
+  ) => {
     const video = videoRef.current;
     if (!video) return;
 
@@ -219,6 +300,10 @@ export const TVPlayer: React.FC<TVPlayerProps> = ({ initialChannelNumber = 1, on
         if (res.ok) {
           const state = await res.json();
           setPlayoutState(state);
+          if ((state?.isIntermission || state?.isOffAir) && !overrideProgramId) {
+            stopVideoPlayback();
+            return;
+          }
           const prog = state?.currentProgram;
           const mediaOffset = prog?.mediaOffset || 0;
           targetOffset = mediaOffset + (prog?.elapsedSeconds ?? 0);
@@ -244,6 +329,9 @@ export const TVPlayer: React.FC<TVPlayerProps> = ({ initialChannelNumber = 1, on
     }
     if (quality && quality !== 'auto') {
       params.set('quality', quality);
+    }
+    if (overrideProgramId) {
+      params.set('programId', overrideProgramId);
     }
     const queryString = params.toString() ? `?${params.toString()}` : '';
 
@@ -730,69 +818,38 @@ export const TVPlayer: React.FC<TVPlayerProps> = ({ initialChannelNumber = 1, on
       )}
 
       {/* Bathroom Break / Intermission Standby Card */}
-      {playoutState?.isIntermission && !playoutState?.isOffAir && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/85 backdrop-blur-md select-none text-center p-6 overflow-hidden">
-          {/* Subtle movie backdrop in background */}
-          {playoutState?.currentProgram?.backdropUrl && (
-            <div
-              className="absolute inset-0 opacity-15 bg-cover bg-center filter blur-xl scale-110 pointer-events-none"
-              style={{ backgroundImage: `url(${playoutState.currentProgram.backdropUrl})` }}
-            />
-          )}
-
-          <div className="relative z-10 flex flex-col items-center max-w-lg">
-            <div className="w-20 h-20 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mb-5 shadow-2xl shadow-amber-500/10">
-              <Coffee className="w-10 h-10 text-amber-400 animate-pulse" />
-            </div>
-
-            <span className="px-3.5 py-1 rounded-full text-xs font-mono font-bold tracking-widest bg-amber-950/80 text-amber-400 border border-amber-800/80 uppercase mb-3 shadow-sm">
-              INTERMISSION • BATHROOM BREAK
-            </span>
-
-            <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight mb-2">
-              Time for a Quick Break!
-            </h1>
-
-            <p className="text-sm sm:text-base text-slate-300 font-medium mb-6">
-              Grab snacks, stretch, or use the restroom. Part 2 of{' '}
-              <span className="text-white font-bold">
-                {playoutState.currentProgram?.title?.replace(/\s*\((Part 1|Part 2|Intermission[^)]*)\)/gi, '') || 'the feature presentation'}
-              </span>{' '}
-              will resume automatically.
-            </p>
-
-            {/* Countdown timer card */}
-            <div className="w-full bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl mb-6">
-              <div className="flex items-center justify-between mb-2 text-xs font-mono">
-                <span className="text-slate-400 uppercase font-semibold">Resuming In:</span>
-                <span className="text-amber-400 font-bold text-base">
-                  {Math.floor((playoutState.currentProgram?.remainingSeconds || 0) / 60)}:
-                  {String((playoutState.currentProgram?.remainingSeconds || 0) % 60).padStart(2, '0')}
-                </span>
-              </div>
-              <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
-                <div
-                  className="bg-gradient-to-r from-amber-500 to-yellow-400 h-full rounded-full transition-all duration-1000 ease-linear"
-                  style={{ width: `${playoutState.currentProgram?.progressPercentage || 0}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Skip Break Action */}
-            <button
-              onClick={() => {
-                if (activeChannel) {
-                  // Skip break and jump straight into Part 2 at 1-hour mark (3600s)
-                  loadStream(activeChannel.number, 3600);
-                }
-              }}
-              className="pointer-events-auto flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-semibold text-xs transition-all shadow-md active:scale-95"
-            >
-              <FastForward className="w-4 h-4 text-amber-400" />
-              <span>Skip Break & Resume Part 2 Now</span>
-            </button>
-          </div>
-        </div>
+      {isShowingBathroomBreak && playoutState?.currentProgram && (
+        <BathroomBreakScreen
+          currentProgram={playoutState.currentProgram}
+          nextProgram={playoutState.nextProgram}
+          channelNumber={activeChannel?.number}
+          channelName={activeChannel?.name}
+          isMuted={isMuted}
+          onToggleMute={toggleMute}
+          onCountdownComplete={() => {
+            setSkippedIntermissionId(null);
+            setIsLiveMode(true);
+            fetchPlayout();
+          }}
+          onSkipMidMovie={(mediaOffset) => {
+            if (playoutState?.currentProgram?.id) {
+              setSkippedIntermissionId(playoutState.currentProgram.id);
+            }
+            setIsLiveMode(false);
+            if (activeChannel) {
+              loadStream(activeChannel.number, mediaOffset, selectedQuality);
+            }
+          }}
+          onSkipToNext={(nextProgramId) => {
+            if (playoutState?.currentProgram?.id) {
+              setSkippedIntermissionId(playoutState.currentProgram.id);
+            }
+            setIsLiveMode(false);
+            if (activeChannel) {
+              loadStream(activeChannel.number, 0, selectedQuality, nextProgramId);
+            }
+          }}
+        />
       )}
 
       {/* Prominent Tap to Unmute Overlay */}

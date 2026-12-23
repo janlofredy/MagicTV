@@ -138,7 +138,9 @@ export class IptvService {
         channel: tvgId,
       });
 
-      if (media.type === 'episode' && media.seriesName) {
+      if (prog.isIntermission) {
+        progEle.ele('title', { lang: 'en' }).txt(prog.title || 'Bathroom Break');
+      } else if (media.type === 'episode' && media.seriesName) {
         progEle.ele('title', { lang: 'en' }).txt(media.seriesName);
         progEle.ele('sub-title', { lang: 'en' }).txt(media.title);
         const s = media.seasonNumber || 1;
@@ -150,7 +152,10 @@ export class IptvService {
       }
 
       if (prog.isIntermission) {
-        progEle.ele('desc', { lang: 'en' }).txt(`Bathroom break & snacks! ${media.title} will resume with Part 2 shortly.`);
+        const desc = (prog.mediaOffset || 0) > 0
+          ? `Bathroom break & snacks! ${media.title} will resume shortly.`
+          : 'Bathroom break & snacks! Next program begins shortly.';
+        progEle.ele('desc', { lang: 'en' }).txt(desc);
       } else if (media.overview) {
         progEle.ele('desc', { lang: 'en' }).txt(media.overview);
       }

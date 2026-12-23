@@ -60,6 +60,7 @@ export const ChannelEditorModal: React.FC<ChannelEditorModalProps> = ({
   const [minRating, setMinRating] = useState<string>(initialRules.minRating ? String(initialRules.minRating) : '');
   const [sortBy, setSortBy] = useState<string>(initialRules.sortBy || (channelType === 'series' ? 'episode_asc' : 'random'));
   const [enableIntermissions, setEnableIntermissions] = useState<boolean>(initialRules.enableIntermissions ?? true);
+  const [intermissionBreakMinutes, setIntermissionBreakMinutes] = useState<number>(initialRules.intermissionBreakMinutes ?? 5);
 
   // Time Blocks configuration
   const [timeBlocks, setTimeBlocks] = useState<any[]>(initialRules.timeBlocks || []);
@@ -156,6 +157,7 @@ export const ChannelEditorModal: React.FC<ChannelEditorModalProps> = ({
       type: channelType === 'series' ? 'episode' : channelType === 'movie' ? 'movie' : 'all',
       sortBy: playMode === 'sequential' ? 'episode_asc' : sortBy,
       enableIntermissions,
+      intermissionBreakMinutes: Math.max(1, Math.min(30, Number(intermissionBreakMinutes) || 5)),
     };
     if (seriesName) rulesObj.seriesNames = [seriesName];
     if (selectedGenres.length > 0) rulesObj.genres = selectedGenres;
@@ -365,8 +367,8 @@ export const ChannelEditorModal: React.FC<ChannelEditorModalProps> = ({
             </div>
           )}
 
-          {/* Movie Bathroom Breaks / Intermissions */}
-          <div className="p-3.5 bg-slate-950/60 border border-slate-800 rounded-xl">
+          {/* Movie & Episode Bathroom Breaks / Intermissions */}
+          <div className="p-3.5 bg-slate-950/60 border border-slate-800 rounded-xl space-y-3">
             <div className="flex items-center justify-between">
               <div>
                 <span className="text-xs font-bold text-white flex items-center gap-1.5">
@@ -374,7 +376,7 @@ export const ChannelEditorModal: React.FC<ChannelEditorModalProps> = ({
                   Bathroom Breaks & Intermissions
                 </span>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  Automatically insert a 5-minute break at the 1-hour mark for movies over 75 minutes.
+                  Add a countdown break after every movie and episode, plus every 60 minutes during movies over 75 minutes (with a 5-second rewind on resume).
                 </p>
               </div>
               <input
@@ -384,6 +386,22 @@ export const ChannelEditorModal: React.FC<ChannelEditorModalProps> = ({
                 className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-cyan-500 focus:ring-cyan-500 cursor-pointer"
               />
             </div>
+
+            {enableIntermissions && (
+              <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-4">
+                <label className="text-[11px] font-semibold text-slate-300">
+                  Break Duration (Minutes)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={intermissionBreakMinutes}
+                  onChange={e => setIntermissionBreakMinutes(Math.max(1, Math.min(30, parseInt(e.target.value, 10) || 5)))}
+                  className="w-24 bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-white font-mono focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+            )}
           </div>
 
           {/* Channel Identity & Metadata */}

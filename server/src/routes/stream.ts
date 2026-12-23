@@ -37,12 +37,17 @@ router.get(['/:channelNumber/stream', '/:channelNumber/stream.m3u8'], async (req
       else if (q === '360p') maxBitrate = 600000;
     }
 
+    const overrideProgramId = typeof req.query.programId === 'string' && req.query.programId.trim()
+      ? req.query.programId.trim()
+      : undefined;
+
     const redirectUrl = await SchedulerService.resolveStreamRedirectUrl(
       channelNumber,
       isHls,
       new Date(),
       customOffset,
-      maxBitrate
+      maxBitrate,
+      overrideProgramId
     );
     
     // Ensure clients and intermediate proxies/tuner clients do not cache the 302 redirect

@@ -61,6 +61,7 @@ export interface ProgramInfo {
   progressPercentage: number;
   mediaOffset?: number;
   isIntermission?: boolean;
+  intermissionKind?: 'mid_movie' | 'post_program';
 }
 
 export interface TimeBlock {
@@ -91,6 +92,7 @@ export interface ChannelRules {
   intermissionThresholdMinutes?: number;
   intermissionBreakMinutes?: number;
   intermissionIntervalMinutes?: number;
+  intermissionRewindSeconds?: number;
 }
 
 export interface Channel {
@@ -126,6 +128,7 @@ export interface Channel {
     endTime: string;
     duration: number;
     posterUrl?: string | null;
+    isIntermission?: boolean;
   } | null;
   streamUrl?: string;
   isOffAir?: boolean;

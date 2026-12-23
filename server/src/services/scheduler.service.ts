@@ -1,6 +1,6 @@
 import { prisma } from '../db.js';
 import { Channel, MediaItem, ProgramSchedule } from '@prisma/client';
-import { ChannelRules, PlayoutState } from '../types/index.js';
+import { ChannelRules, PlayoutState, TimeBlock } from '../types/index.js';
 import { PlexService } from './plex.service.js';
 import { JellyfinService } from './jellyfin.service.js';
 
@@ -224,6 +224,32 @@ export class SchedulerService {
       // Wraps around midnight (e.g. 23:00 to 04:00)
       return hour >= startHour || hour < endHour;
     }
+  }
+
+  /**
+   * Clamps an endTime so it does not overrun into any upcoming off_air time block
+   */
+  private static clampToOffAir(
+    startTime: Date,
+    endTime: Date,
+    offAirBlocks: TimeBlock[]
+  ): { endTime: Date; clamped: boolean } {
+    let adjustedEnd = endTime;
+    let clamped = false;
+    for (const oBlock of offAirBlocks) {
+      const nextOffAirStart = new Date(startTime);
+      if (oBlock.startHour > startTime.getHours()) {
+        nextOffAirStart.setHours(oBlock.startHour, 0, 0, 0);
+      } else {
+        nextOffAirStart.setDate(nextOffAirStart.getDate() + 1);
+        nextOffAirStart.setHours(oBlock.startHour, 0, 0, 0);
+      }
+      if (adjustedEnd > nextOffAirStart && startTime < nextOffAirStart) {
+        adjustedEnd = nextOffAirStart;
+        clamped = true;
+      }
+    }
+    return { endTime: adjustedEnd, clamped };
   }
 
   /**
@@ -458,124 +484,137 @@ export class SchedulerService {
         lastScheduledId = chosenItem.id;
       }
 
-      // Bathroom break / Intermission for long movies
-      // Triggers if: movie duration >= 75 minutes (4500s), and intermission is enabled (defaults to true)
+      // Bathroom break / Intermission rules
+      // 1) Long movies (>= threshold, default 75m) get a break every 60 minutes with a 5s rewind on resume
+      // 2) Every movie and episode gets a bathroom break at the end
       const enableIntermissions = rules.enableIntermissions ?? true;
       const intermissionThreshold = (rules.intermissionThresholdMinutes ?? 75) * 60; // 75 mins = 4500s
-      const intermissionBreak = (rules.intermissionBreakMinutes ?? 5) * 60;          // 5 mins = 300s
-      const intermissionInterval = (rules.intermissionIntervalMinutes ?? 60) * 60;   // 60 mins = 3600s
+      const intermissionBreak = Math.max(30, (rules.intermissionBreakMinutes ?? 5) * 60); // 5 mins = 300s
+      const intermissionInterval = Math.max(60, (rules.intermissionIntervalMinutes ?? 60) * 60); // 60 mins = 3600s
+      const minRemainingAfterBreak = Math.max(60, intermissionThreshold - intermissionInterval); // default 15 mins = 900s
+      const rewindSeconds = Math.max(0, rules.intermissionRewindSeconds ?? 5);
+      const offAirBlocks = hasTimeBlocks && rules.timeBlocks
+        ? rules.timeBlocks.filter(b => b.type === 'off_air')
+        : [];
 
       const qualifiesForBreak = enableIntermissions &&
         chosenItem.type === 'movie' &&
         chosenItem.duration >= intermissionThreshold;
 
       if (qualifiesForBreak) {
-        // Part 1: First 60 minutes
-        const part1Duration = intermissionInterval;
-        const part1EndTime = new Date(currentStartTime.getTime() + part1Duration * 1000);
+        const blockStartTime = new Date(currentStartTime);
+        let partNumber = 1;
+        let currentOffset = 0;
 
-        schedulesToCreate.push({
-          channelId: channel.id,
-          mediaItemId: chosenItem.id,
-          title: `${chosenItem.title} (Part 1)`,
-          startTime: new Date(currentStartTime),
-          endTime: part1EndTime,
-          duration: part1Duration,
-          mediaOffset: 0,
-          isIntermission: false,
-          orderIndex: orderIndex++,
-        });
-        addedCount++;
+        while (currentOffset < chosenItem.duration) {
+          const remainingMedia = chosenItem.duration - currentOffset;
+          const hasAnotherPart = remainingMedia >= intermissionInterval + minRemainingAfterBreak;
+          const partDuration = hasAnotherPart ? intermissionInterval : remainingMedia;
 
-        // Bathroom Break: 5-minute intermission
-        const intermissionEndTime = new Date(part1EndTime.getTime() + intermissionBreak * 1000);
-        schedulesToCreate.push({
-          channelId: channel.id,
-          mediaItemId: chosenItem.id,
-          title: `Intermission: Bathroom Break (${chosenItem.title})`,
-          startTime: part1EndTime,
-          endTime: intermissionEndTime,
-          duration: intermissionBreak,
-          mediaOffset: part1Duration,
-          isIntermission: true,
-          orderIndex: orderIndex++,
-        });
-        addedCount++;
+          const rawPartEnd = new Date(currentStartTime.getTime() + partDuration * 1000);
+          const partClamp = this.clampToOffAir(currentStartTime, rawPartEnd, offAirBlocks);
+          const actualPartDuration = Math.max(1, Math.round((partClamp.endTime.getTime() - currentStartTime.getTime()) / 1000));
 
-        // Part 2: Remaining movie duration
-        const part2Duration = chosenItem.duration - part1Duration;
-        let part2EndTime: Date;
-        if (channel.mode === 'slotted') {
-          const totalSlotSeconds = (channel.slotDuration || 120) * 60;
-          part2EndTime = new Date(currentStartTime.getTime() + totalSlotSeconds * 1000);
-          if (part2EndTime <= intermissionEndTime) {
-            part2EndTime = new Date(intermissionEndTime.getTime() + part2Duration * 1000);
+          schedulesToCreate.push({
+            channelId: channel.id,
+            mediaItemId: chosenItem.id,
+            title: `${chosenItem.title} (Part ${partNumber})`,
+            startTime: new Date(currentStartTime),
+            endTime: partClamp.endTime,
+            duration: actualPartDuration,
+            mediaOffset: currentOffset,
+            isIntermission: false,
+            orderIndex: orderIndex++,
+          });
+          addedCount++;
+
+          if (partClamp.clamped) {
+            currentStartTime = new Date(partClamp.endTime);
+            break;
           }
-        } else {
-          part2EndTime = new Date(intermissionEndTime.getTime() + part2Duration * 1000);
-        }
 
-        // Clamp against upcoming off-air block if applicable
-        if (hasTimeBlocks && rules.timeBlocks) {
-          const offAirBlocks = rules.timeBlocks.filter(b => b.type === 'off_air');
-          for (const oBlock of offAirBlocks) {
-            const nextOffAirStart = new Date(currentStartTime);
-            if (oBlock.startHour > currentStartTime.getHours()) {
-              nextOffAirStart.setHours(oBlock.startHour, 0, 0, 0);
+          if (hasAnotherPart) {
+            // 5-second rewind when the next part resumes
+            const nextOffset = Math.max(0, currentOffset + partDuration - rewindSeconds);
+
+            // Mid-Movie Bathroom Break every 60 minutes
+            const rawBreakEnd = new Date(partClamp.endTime.getTime() + intermissionBreak * 1000);
+            const breakClamp = this.clampToOffAir(partClamp.endTime, rawBreakEnd, offAirBlocks);
+            const actualBreakDuration = Math.max(0, Math.round((breakClamp.endTime.getTime() - partClamp.endTime.getTime()) / 1000));
+
+            if (actualBreakDuration > 0) {
+              schedulesToCreate.push({
+                channelId: channel.id,
+                mediaItemId: chosenItem.id,
+                title: `Intermission: Bathroom Break (${chosenItem.title})`,
+                startTime: partClamp.endTime,
+                endTime: breakClamp.endTime,
+                duration: actualBreakDuration,
+                mediaOffset: nextOffset,
+                isIntermission: true,
+                orderIndex: orderIndex++,
+              });
+              addedCount++;
+            }
+
+            if (breakClamp.clamped) {
+              currentStartTime = new Date(breakClamp.endTime);
+              break;
+            }
+
+            currentStartTime = new Date(breakClamp.endTime);
+            currentOffset = nextOffset;
+            partNumber++;
+          } else {
+            // End-of-Movie Bathroom Break after the final part
+            let rawEndBreakEnd: Date;
+            if (channel.mode === 'slotted') {
+              const totalSlotSeconds = (channel.slotDuration || 120) * 60;
+              const slotEndTime = new Date(blockStartTime.getTime() + totalSlotSeconds * 1000);
+              rawEndBreakEnd = slotEndTime > partClamp.endTime
+                ? slotEndTime
+                : new Date(partClamp.endTime.getTime() + intermissionBreak * 1000);
             } else {
-              nextOffAirStart.setDate(nextOffAirStart.getDate() + 1);
-              nextOffAirStart.setHours(oBlock.startHour, 0, 0, 0);
+              rawEndBreakEnd = new Date(partClamp.endTime.getTime() + intermissionBreak * 1000);
             }
 
-            if (part2EndTime > nextOffAirStart && intermissionEndTime < nextOffAirStart) {
-              part2EndTime = nextOffAirStart;
+            const endBreakClamp = this.clampToOffAir(partClamp.endTime, rawEndBreakEnd, offAirBlocks);
+            const endBreakDur = Math.max(0, Math.round((endBreakClamp.endTime.getTime() - partClamp.endTime.getTime()) / 1000));
+
+            if (endBreakDur > 0) {
+              schedulesToCreate.push({
+                channelId: channel.id,
+                mediaItemId: chosenItem.id,
+                title: 'Bathroom Break',
+                startTime: partClamp.endTime,
+                endTime: endBreakClamp.endTime,
+                duration: endBreakDur,
+                mediaOffset: 0,
+                isIntermission: true,
+                orderIndex: orderIndex++,
+              });
+              addedCount++;
+              currentStartTime = new Date(endBreakClamp.endTime);
+            } else {
+              currentStartTime = new Date(partClamp.endTime);
             }
+            break;
           }
         }
-
-        schedulesToCreate.push({
-          channelId: channel.id,
-          mediaItemId: chosenItem.id,
-          title: `${chosenItem.title} (Part 2)`,
-          startTime: intermissionEndTime,
-          endTime: part2EndTime,
-          duration: part2Duration,
-          mediaOffset: part1Duration,
-          isIntermission: false,
-          orderIndex: orderIndex++,
-        });
-        addedCount++;
-
-        currentStartTime = new Date(part2EndTime);
       } else {
-        // Standard single item
-        let duration = chosenItem.duration; // in seconds
-        let endTime: Date;
+        // Standard single movie (< threshold or intermissions disabled) or TV episode
+        const duration = chosenItem.duration; // in seconds
+        let rawEndTime: Date;
 
-        if (channel.mode === 'slotted') {
+        if (channel.mode === 'slotted' && !enableIntermissions) {
           const slotSeconds = (channel.slotDuration || 120) * 60;
-          endTime = new Date(currentStartTime.getTime() + slotSeconds * 1000);
+          rawEndTime = new Date(currentStartTime.getTime() + slotSeconds * 1000);
         } else {
-          endTime = new Date(currentStartTime.getTime() + duration * 1000);
+          rawEndTime = new Date(currentStartTime.getTime() + duration * 1000);
         }
 
-        // If there is an upcoming off_air block, don't let this item overrun past the off-air start
-        if (hasTimeBlocks && rules.timeBlocks) {
-          const offAirBlocks = rules.timeBlocks.filter(b => b.type === 'off_air');
-          for (const oBlock of offAirBlocks) {
-            const nextOffAirStart = new Date(currentStartTime);
-            if (oBlock.startHour > currentStartTime.getHours()) {
-              nextOffAirStart.setHours(oBlock.startHour, 0, 0, 0);
-            } else {
-              nextOffAirStart.setDate(nextOffAirStart.getDate() + 1);
-              nextOffAirStart.setHours(oBlock.startHour, 0, 0, 0);
-            }
-
-            if (endTime > nextOffAirStart && currentStartTime < nextOffAirStart) {
-              endTime = nextOffAirStart;
-            }
-          }
-        }
+        const progClamp = this.clampToOffAir(currentStartTime, rawEndTime, offAirBlocks);
+        const actualDuration = Math.max(1, Math.round((progClamp.endTime.getTime() - currentStartTime.getTime()) / 1000));
 
         const formattedTitle = chosenItem.type === 'episode' && chosenItem.seriesName
           ? `${chosenItem.seriesName} - S${String(chosenItem.seasonNumber || 1).padStart(2, '0')}E${String(chosenItem.episodeNumber || 1).padStart(2, '0')}: ${chosenItem.title}`
@@ -586,15 +625,50 @@ export class SchedulerService {
           mediaItemId: chosenItem.id,
           title: formattedTitle,
           startTime: new Date(currentStartTime),
-          endTime,
-          duration,
+          endTime: progClamp.endTime,
+          duration: actualDuration,
           mediaOffset: 0,
           isIntermission: false,
           orderIndex: orderIndex++,
         });
-
-        currentStartTime = new Date(endTime);
         addedCount++;
+
+        // End-of-program Bathroom Break after every movie and series episode
+        if (enableIntermissions && (chosenItem.type === 'movie' || chosenItem.type === 'episode') && !progClamp.clamped) {
+          let rawBreakEnd: Date;
+          if (channel.mode === 'slotted') {
+            const slotSeconds = (channel.slotDuration || 120) * 60;
+            const slotEndTime = new Date(currentStartTime.getTime() + slotSeconds * 1000);
+            rawBreakEnd = slotEndTime > progClamp.endTime
+              ? slotEndTime
+              : new Date(progClamp.endTime.getTime() + intermissionBreak * 1000);
+          } else {
+            rawBreakEnd = new Date(progClamp.endTime.getTime() + intermissionBreak * 1000);
+          }
+
+          const breakClamp = this.clampToOffAir(progClamp.endTime, rawBreakEnd, offAirBlocks);
+          const breakDur = Math.max(0, Math.round((breakClamp.endTime.getTime() - progClamp.endTime.getTime()) / 1000));
+
+          if (breakDur > 0) {
+            schedulesToCreate.push({
+              channelId: channel.id,
+              mediaItemId: chosenItem.id,
+              title: 'Bathroom Break',
+              startTime: progClamp.endTime,
+              endTime: breakClamp.endTime,
+              duration: breakDur,
+              mediaOffset: 0,
+              isIntermission: true,
+              orderIndex: orderIndex++,
+            });
+            addedCount++;
+            currentStartTime = new Date(breakClamp.endTime);
+          } else {
+            currentStartTime = new Date(progClamp.endTime);
+          }
+        } else {
+          currentStartTime = new Date(progClamp.endTime);
+        }
       }
     }
 
@@ -706,8 +780,22 @@ export class SchedulerService {
     const elapsedSeconds = Math.max(0, Math.floor((timestamp.getTime() - currentSchedule.startTime.getTime()) / 1000));
     const duration = currentSchedule.duration;
     const isOverrun = elapsedSeconds > duration;
-    const remainingSeconds = isOverrun ? 0 : Math.max(0, duration - elapsedSeconds);
-    const progressPercentage = Math.min(100, Math.round((elapsedSeconds / duration) * 100));
+    const remainingSeconds = isOverrun
+      ? Math.max(0, Math.floor((currentSchedule.endTime.getTime() - timestamp.getTime()) / 1000))
+      : Math.max(0, duration - elapsedSeconds);
+    const progressPercentage = Math.min(100, Math.round((elapsedSeconds / Math.max(1, duration)) * 100));
+
+    const intermissionKind: 'mid_movie' | 'post_program' | undefined = currentSchedule.isIntermission
+      ? ((currentSchedule.mediaOffset || 0) > 0 ? 'mid_movie' : 'post_program')
+      : undefined;
+
+    const intermissionOverview = currentSchedule.isIntermission
+      ? (intermissionKind === 'mid_movie'
+          ? `Bathroom break! ${nextSchedule?.title || `${media.title} (Part 2)`} will resume shortly (with a 5-second recap).`
+          : (nextSchedule
+              ? `Bathroom break! Up next: ${nextSchedule.title || nextSchedule.mediaItem.title}`
+              : 'Bathroom break! Next program begins shortly.'))
+      : media.overview;
 
     let genres: string[] = [];
     try {
@@ -729,9 +817,7 @@ export class SchedulerService {
         seasonNumber: media.seasonNumber,
         episodeNumber: media.episodeNumber,
         year: media.year,
-        overview: currentSchedule.isIntermission
-          ? `Grab snacks or take a break! ${media.title} will resume with Part 2 shortly.`
-          : media.overview,
+        overview: intermissionOverview,
         posterUrl: media.posterUrl,
         backdropUrl: media.backdropUrl,
         genres,
@@ -745,6 +831,7 @@ export class SchedulerService {
         progressPercentage,
         mediaOffset: currentSchedule.mediaOffset || 0,
         isIntermission: currentSchedule.isIntermission || false,
+        intermissionKind,
       },
       nextProgram: nextSchedule
         ? {
@@ -774,7 +861,8 @@ export class SchedulerService {
     preferHls: boolean = true,
     timestamp: Date = new Date(),
     customOffsetSeconds?: number,
-    maxBitrate?: number
+    maxBitrate?: number,
+    overrideProgramId?: string
   ): Promise<string> {
     const channel = await prisma.channel.findUnique({
       where: { number: channelNumber },
@@ -782,6 +870,58 @@ export class SchedulerService {
 
     if (!channel) {
       throw new Error(`Channel #${channelNumber} not found`);
+    }
+
+    if (overrideProgramId) {
+      const overrideSchedule = await prisma.programSchedule.findFirst({
+        where: { id: overrideProgramId, channelId: channel.id },
+        include: { mediaItem: { include: { server: true } } },
+      });
+
+      if (overrideSchedule) {
+        const mediaItem = overrideSchedule.mediaItem;
+        const offset = customOffsetSeconds !== undefined
+          ? Math.max(0, customOffsetSeconds)
+          : (overrideSchedule.mediaOffset || 0);
+
+        if (mediaItem.rawMetadata) {
+          try {
+            const raw = JSON.parse(mediaItem.rawMetadata);
+            if (raw.streamUrl) {
+              return raw.streamUrl;
+            }
+          } catch {}
+        }
+
+        if (mediaItem.server.type === 'plex') {
+          let partKey: string | undefined;
+          try {
+            if (mediaItem.rawMetadata) {
+              const raw = JSON.parse(mediaItem.rawMetadata);
+              partKey = raw.partKey;
+            }
+          } catch {}
+
+          return PlexService.getDirectStreamUrl(
+            mediaItem.server.url,
+            mediaItem.server.token,
+            mediaItem.serverItemId,
+            partKey,
+            offset,
+            preferHls,
+            maxBitrate
+          );
+        } else if (mediaItem.server.type === 'jellyfin') {
+          return JellyfinService.getDirectStreamUrl(
+            mediaItem.server.url,
+            mediaItem.server.token,
+            mediaItem.serverItemId,
+            offset,
+            preferHls,
+            maxBitrate
+          );
+        }
+      }
     }
 
     const state = await this.getCurrentPlayoutState(channel.id, timestamp);

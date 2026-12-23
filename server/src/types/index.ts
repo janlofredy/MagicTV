@@ -26,6 +26,7 @@ export interface ChannelRules {
   intermissionThresholdMinutes?: number; // e.g. 75
   intermissionBreakMinutes?: number;     // e.g. 5
   intermissionIntervalMinutes?: number;  // e.g. 60
+  intermissionRewindSeconds?: number;    // e.g. 5
 }
 
 export interface PlayoutState {
@@ -55,6 +56,7 @@ export interface PlayoutState {
     progressPercentage: number;
     mediaOffset?: number;
     isIntermission?: boolean;
+    intermissionKind?: 'mid_movie' | 'post_program';
   } | null;
   nextProgram: {
     id: string;
