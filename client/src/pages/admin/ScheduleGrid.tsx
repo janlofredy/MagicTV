@@ -3,7 +3,15 @@ import { Calendar, Clock } from 'lucide-react';
 import { Channel } from '../../types';
 import { ChannelLogo } from '../../components/ChannelLogo';
 
-export const ScheduleGrid: React.FC = () => {
+interface ScheduleGridProps {
+  initialChannelNumber?: number;
+  onChannelChange?: (channelNumber: number) => void;
+}
+
+export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
+  initialChannelNumber,
+  onChannelChange,
+}) => {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [selectedChannel, setSelectedChannel] = useState<Channel | null>(null);
   const [schedules, setSchedules] = useState<any[]>([]);
@@ -12,9 +20,14 @@ export const ScheduleGrid: React.FC = () => {
   useEffect(() => {
     fetch('/api/channels')
       .then(res => res.json())
-      .then(data => {
+      .then((data: Channel[]) => {
         setChannels(data);
-        if (data.length > 0) setSelectedChannel(data[0]);
+        if (data.length > 0) {
+          const matched = initialChannelNumber != null
+            ? data.find(c => c.number === initialChannelNumber)
+            : undefined;
+          setSelectedChannel(matched || data[0]);
+        }
       })
       .catch(console.error);
   }, []);
@@ -58,7 +71,10 @@ export const ScheduleGrid: React.FC = () => {
         {channels.map(ch => (
           <button
             key={ch.id}
-            onClick={() => setSelectedChannel(ch)}
+            onClick={() => {
+              setSelectedChannel(ch);
+              onChannelChange?.(ch.number);
+            }}
             className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2.5 transition-all shrink-0 ${
               selectedChannel?.id === ch.id
                 ? 'bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20 font-bold'
