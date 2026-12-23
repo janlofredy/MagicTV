@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { IptvService } from '../services/iptv.service.js';
 import { SchedulerService } from '../services/scheduler.service.js';
+import { FfmpegPlayoutService } from '../services/ffmpeg-playout.service.js';
 
 const router = Router();
 
@@ -66,6 +67,17 @@ router.get(['/channels/:channelNumber/stream', '/channels/:channelNumber/stream.
       else if (q === '720p') maxBitrate = 2000000;
       else if (q === '480p') maxBitrate = 1000000;
       else if (q === '360p') maxBitrate = 600000;
+    }
+
+    if (
+      req.query.mode !== 'direct' &&
+      process.env.IPTV_PLAYOUT_MODE !== 'redirect' &&
+      !isHls &&
+      customOffset === undefined &&
+      FfmpegPlayoutService.isFfmpegAvailable()
+    ) {
+      await FfmpegPlayoutService.attachViewer(channelNumber, req, res, { maxBitrate });
+      return;
     }
 
     const redirectUrl = await SchedulerService.resolveIptvStreamUrl(

@@ -24,6 +24,8 @@ import iptvRouter from './routes/iptv.js';
 import streamRouter from './routes/stream.js';
 import { SyncService } from './services/sync.service.js';
 import { SchedulerService } from './services/scheduler.service.js';
+import { FfmpegPlayoutService } from './services/ffmpeg-playout.service.js';
+import { BreakClipService } from './services/break-clip.service.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -138,6 +140,13 @@ async function initializeApp() {
       console.error('Error running schedule maintenance:', err);
     }
   }, 15 * 60 * 1000);
+
+  // Pre-warm default 5-minute bathroom break MPEG-TS clip if ffmpeg is available
+  if (FfmpegPlayoutService.isFfmpegAvailable()) {
+    BreakClipService.ensureBreakClip(300).catch(err => {
+      console.warn('Could not pre-warm default bathroom break clip:', err?.message || err);
+    });
+  }
 
   app.listen(PORT, () => {
     console.log(`✨ MagicTV Server running on http://localhost:${PORT}`);

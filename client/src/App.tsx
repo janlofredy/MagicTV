@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Navbar } from './components/Navbar';
 import { Dashboard } from './pages/admin/Dashboard';
 import { ChannelsManager } from './pages/admin/ChannelsManager';
@@ -8,22 +8,76 @@ import { MediaLibrary } from './pages/admin/MediaLibrary';
 import { SetupGuide } from './pages/admin/SetupGuide';
 import { TVPlayer } from './pages/tv/TVPlayer';
 
+function getChannelFromUrl(): number | null {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const raw = params.get('channel');
+  if (raw) {
+    const parsed = parseInt(raw, 10);
+    if (!isNaN(parsed) && parsed > 0) return parsed;
+  }
+  const pathMatch = window.location.pathname.match(/^\/tv\/(\d+)\/?$/);
+  if (pathMatch) {
+    const parsed = parseInt(pathMatch[1], 10);
+    if (!isNaN(parsed) && parsed > 0) return parsed;
+  }
+  return null;
+}
+
+function updateUrlChannel(channelNumber: number | null, mode: 'push' | 'replace' = 'replace') {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  if (channelNumber !== null) {
+    url.searchParams.set('channel', String(channelNumber));
+  } else {
+    url.searchParams.delete('channel');
+  }
+  const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+  if (mode === 'push') {
+    window.history.pushState({}, '', nextUrl);
+  } else {
+    window.history.replaceState({}, '', nextUrl);
+  }
+}
+
 export const App: React.FC = () => {
-  const [currentTab, setCurrentTab] = useState<string>('dashboard');
-  const [activeTVChannelNumber, setActiveTVChannelNumber] = useState<number>(1);
+  const initialChannelFromUrl = getChannelFromUrl();
+  const [currentTab, setCurrentTab] = useState<string>(initialChannelFromUrl !== null ? 'tv' : 'dashboard');
+  const [activeTVChannelNumber, setActiveTVChannelNumber] = useState<number>(initialChannelFromUrl ?? 1);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const ch = getChannelFromUrl();
+      if (ch !== null) {
+        setActiveTVChannelNumber(ch);
+        setCurrentTab('tv');
+      } else {
+        setCurrentTab('dashboard');
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const handleLaunchTV = (channelNumber?: number) => {
-    if (channelNumber) {
-      setActiveTVChannelNumber(channelNumber);
-    }
+    const target = channelNumber ?? activeTVChannelNumber;
+    setActiveTVChannelNumber(target);
     setCurrentTab('tv');
+    updateUrlChannel(target, 'push');
   };
 
   if (currentTab === 'tv') {
     return (
       <TVPlayer
         initialChannelNumber={activeTVChannelNumber}
-        onExit={() => setCurrentTab('dashboard')}
+        onChannelChange={num => {
+          setActiveTVChannelNumber(num);
+          updateUrlChannel(num, 'replace');
+        }}
+        onExit={() => {
+          setCurrentTab('dashboard');
+          updateUrlChannel(null, 'push');
+        }}
       />
     );
   }

@@ -7,6 +7,7 @@ import { ArrowLeft, Tv, Clock, Radio, Sparkles, Volume2, VolumeX, RotateCcw, Fas
 
 interface TVPlayerProps {
   initialChannelNumber?: number;
+  onChannelChange?: (channelNumber: number) => void;
   onExit: () => void;
 }
 
@@ -35,7 +36,7 @@ interface GuideChannelData {
   programs: GuideProgramItem[];
 }
 
-export const TVPlayer: React.FC<TVPlayerProps> = ({ initialChannelNumber = 1, onExit }) => {
+export const TVPlayer: React.FC<TVPlayerProps> = ({ initialChannelNumber = 1, onChannelChange, onExit }) => {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [activeChannelIndex, setActiveChannelIndex] = useState(0);
   const [showOSD, setShowOSD] = useState(true);
@@ -77,12 +78,21 @@ export const TVPlayer: React.FC<TVPlayerProps> = ({ initialChannelNumber = 1, on
   const activeChannel = channels[activeChannelIndex];
 
   // Current program fallback: activeChannel.currentProgram before playoutState is fetched
-  const curProg = (playoutState?.channelNumber === activeChannel?.number ? playoutState.currentProgram : null) 
-    || activeChannel?.currentProgram;
+  const curProg =
+    (playoutState && activeChannel && playoutState.channelNumber === activeChannel.number
+      ? playoutState.currentProgram
+      : null) || activeChannel?.currentProgram;
 
   const totalProgramDuration = curProg 
     ? ((curProg.mediaOffset || 0) + curProg.duration) 
     : (loadedOffsetRef.current + (videoDuration || 3600));
+
+  // Notify parent when active channel changes so URL stays in sync
+  useEffect(() => {
+    if (activeChannel?.number != null) {
+      onChannelChange?.(activeChannel.number);
+    }
+  }, [activeChannel?.number]);
 
   // Keep a running clock for EPG timeline red line
   useEffect(() => {
@@ -777,7 +787,8 @@ export const TVPlayer: React.FC<TVPlayerProps> = ({ initialChannelNumber = 1, on
   const liveIndicatorLeftPx = currentElapsedMinutes * PIXELS_PER_MINUTE;
 
   const currentFocusedData = guideData[guideFocusedRow];
-  const focusedProgram = currentFocusedData?.programs?.[guideFocusedCol] || currentFocusedData?.channel.currentProgram;
+  const focusedProgram =
+    currentFocusedData?.programs?.[guideFocusedCol] || currentFocusedData?.channel?.currentProgram;
 
   return (
     <div
